@@ -234,23 +234,31 @@ color: var(--white);
 background-color: var(--primary);
 border-color: var(--primary);
 }
-#settings_tabs .nav-tabs,
-[data-theme="dark"] #settings_tabs .nav-tabs {
-border-bottom: 2px solid var(--primary);
-}
+
 [data-theme="dark"] #settings_tabs .nav-tabs .nav-link {
 color: var(--lightgray);
 }
 [data-theme="dark"] #settings_tabs .nav-tabs .nav-link:not(.active):hover {
 border-color: var(--gray);
 }
+
+.nav-tabs {
+border-bottom: none;
+}   
+
+.nav-tabs .nav-link {
+border-top-left-radius: 0.4rem;
+border-top-right-radius: 0.4rem;
+}   
+
+
 .settings_tab_desc {
 text-align: center;
 font-size: small;
 color: var(--lightgray);
 background-color: var(--primary);
 padding: 0.3rem 0.5rem;
-border-radius: 0 0 0.25rem 0.25rem;
+border-radius: 0.5rem 0.5rem 0 0;
 }
 
 .card {
