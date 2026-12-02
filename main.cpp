@@ -1204,6 +1204,14 @@ extern "C" u32 wasm_get_z3_base()
   return z3.getBaseAddr();
 }
 
+// width of the data port in bits (8, 16, 32) the cpu sees at the given address,
+// i.e. the same DSACK answer Moira gets for each bus cycle
+extern "C" u32 wasm_get_port_width(u32 addr)
+{
+  if(wrapper == NULL) return 16;
+  return 8 * moira::portSize(wrapper->emu->getMemory().dsack(addr));
+}
+
 extern "C" u32 wasm_get_rom_size()
 {
   if(wrapper == NULL) return 0;

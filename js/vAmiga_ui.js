@@ -2232,6 +2232,7 @@ function InitWrappers() {
     wasm_get_access_z3_size = Module.cwrap('wasm_get_access_z3_size', 'number');
     wasm_get_mobo_base = Module.cwrap('wasm_get_mobo_base', 'number');
     wasm_get_z3_base = Module.cwrap('wasm_get_z3_base', 'number');
+    wasm_get_port_width = Module.cwrap('wasm_get_port_width', 'number', ['number']);
     wasm_get_rom_size = Module.cwrap('wasm_get_rom_size', 'number');
     wasm_poke = Module.cwrap('wasm_poke', 'undefined', ['number', 'number']);
     wasm_has_disk = Module.cwrap('wasm_has_disk', 'number', ['string']);

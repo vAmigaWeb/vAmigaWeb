@@ -1008,7 +1008,12 @@ function memview_update_regions() {
     if (rom > 0) defs.push({ name: "rom", base: MEM_ROM_BASE, size: rom });
     if (defs.length === 0) defs.push({ name: "chip", base: MEM_CHIP_BASE, size: 512 * 1024 });
 
-    let signature = defs.map(function(d) { return d.name + d.size; }).join(",");
+    // cpu data port width of each area as reported by the core (Memory::dsack)
+    for (let d of defs) {
+        d.bus = (typeof wasm_get_port_width === "function") ? (wasm_get_port_width(d.base) | 0) : 16;
+    }
+
+    let signature = defs.map(function(d) { return d.name + d.size + "/" + d.bus; }).join(",");
     if (signature !== memview_regions_signature) {
         memview_regions_signature = signature;
         memview_build_overview_dom(defs);
@@ -1039,7 +1044,15 @@ function memview_build_overview_dom(defs) {
 
         let label = document.createElement("div");
         label.className = "memview_ov_label";
-        label.textContent = d.name + " \u00b7 " + memview_format_size(d.size);
+        label.style.display = "flex";
+        label.style.justifyContent = "space-between";
+        let label_name = document.createElement("span");
+        label_name.textContent = d.name + " \u00b7 " + memview_format_size(d.size);
+        let label_bus = document.createElement("span");
+        label_bus.className = "memview_ov_bus";
+        label_bus.textContent = d.bus + " Bit";
+        label.appendChild(label_name);
+        label.appendChild(label_bus);
 
         let canvas = document.createElement("canvas");
         canvas.width = MEMPREVIEW_HPIXELS;
