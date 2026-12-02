@@ -2592,7 +2592,7 @@ extern "C" const char* wasm_configure_key(char* option, char* _value)
       throw std::invalid_argument("Debug channel must be in the range 0...7");
     }
 
-    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_DMA);
+    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::DMA);
     wrapper->emu->set(Opt::XRAY_OVERLAY, true);
     wrapper->emu->set(
       static_cast<Opt>(static_cast<long>(Opt::XRAY_DMA_CHANNEL0) + channel),
@@ -2673,8 +2673,7 @@ extern "C" const char* wasm_configure(char* option, char* _value)
                     strcmp(option,"CHIP_RAM") == 0 ||
                     strcmp(option,"SLOW_RAM") == 0 ||
                     strcmp(option,"FAST_RAM") == 0 ||
-                    strcmp(option,"MEM_BUS_WIDTH") == 0 ||
-                    strcmp(option,"MEM_BANKMAP") == 0 ||
+                    strcmp(option,"MOBO_MODEL") == 0 ||
                     strcmp(option,"CPU_REVISION") == 0;
  
   if(was_powered_on && must_be_off)
@@ -2705,9 +2704,9 @@ extern "C" const char* wasm_configure(char* option, char* _value)
     {
       wrapper->emu->set(Opt::DENISE_REVISION, util::parseEnum <DeniseRevEnum>(value));
     }
-    else if(strcmp(option,"MEM_BANKMAP") == 0)
+    else if(strcmp(option,"MOBO_MODEL") == 0)
     {
-      wrapper->emu->set(Opt::MEM_BANKMAP, util::parseEnum<BankMapEnum>(value));
+      wrapper->emu->set(Opt::MOBO_MODEL, util::parseEnum<MotherboardModelEnum>(value));
     }
     else if( strcmp(option,"WARP_MODE") == 0)
     {
@@ -2735,7 +2734,6 @@ extern "C" const char* wasm_configure(char* option, char* _value)
               strcmp(option,"CHIP_RAM") == 0  ||
               strcmp(option,"SLOW_RAM") == 0  ||
               strcmp(option,"FAST_RAM") == 0  ||
-              strcmp(option,"MEM_BUS_WIDTH") == 0 ||
               strcmp(option,"CPU_OVERCLOCKING") == 0 ||
               strcmp(option,"CPU_REVISION") == 0
     )
@@ -2768,7 +2766,7 @@ extern "C" const char* wasm_configure(char* option, char* _value)
     {
       wrapper->emu->set(
         Opt::XRAY_MODE,
-        (i64)(util::parseBool(value) ? XRayMode::XRAY_DMA : XRayMode::XRAY_NONE));
+        (i64)(util::parseBool(value) ? XRayMode::DMA : XRayMode::NONE));
       wrapper->emu->set(Opt::XRAY_OVERLAY, util::parseBool(value));
     }
     else if(strcmp(option,"OPT_EMU_RUN_AHEAD") == 0)
@@ -2899,10 +2897,8 @@ extern "C" const char* wasm_configure_multi(char* _config)
         wrapper->emu->set(Opt::CPU_REVISION, util::parseNum(value));
       else if( strcmp(option.c_str(),"CPU_OVERCLOCKING") == 0)
         wrapper->emu->set(Opt::CPU_OVERCLOCKING, util::parseNum(value));
-      else if( strcmp(option.c_str(),"MEM_BUS_WIDTH") == 0)
-        wrapper->emu->set(Opt::MEM_BUS_WIDTH, util::parseNum(value));
-      else if( strcmp(option.c_str(),"MEM_BANKMAP") == 0)
-        wrapper->emu->set(Opt::MEM_BANKMAP, util::parseEnum<BankMapEnum>(value));
+      else if( strcmp(option.c_str(),"MOBO_MODEL") == 0)
+        wrapper->emu->set(Opt::MOBO_MODEL, util::parseEnum<MotherboardModelEnum>(value));
       else
       {
         printf("wasm_configure_multi unknown key: %s\n", option.c_str());
@@ -3072,7 +3068,7 @@ extern "C" char* wasm_save_workspace(char* path)
 
   try{
     auto xray_mode = wrapper->emu->get(Opt::XRAY_MODE);
-    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_NONE);
+    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::NONE);
     wrapper->emu->getEmulator().update();
 
     wrapper->emu->amiga.saveWorkspace(path);

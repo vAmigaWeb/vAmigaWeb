@@ -134,6 +134,9 @@ Headless::runScript(const char **script)
 void
 Headless::runScript(const fs::path &path)
 {
+    // Ignore the shell messages of the new instance until the script is queued
+    scriptQueued = false;
+
     // Create an emulator instance
     VAmiga vamiga;
 
@@ -148,6 +151,7 @@ Headless::runScript(const fs::path &path)
 
     // Execute script
     const auto timeout = utl::Time::seconds(500.0);
+    scriptQueued = true;
     vamiga.retroShell.execScriptAsync(path);
     waitForWakeUp(timeout);
 }
@@ -174,6 +178,7 @@ Headless::process(Message msg)
             
         case Msg::RSH_ERROR:
 
+            if (!scriptQueued) break;
             returnCode = 1;
             wakeUp();
             break;
@@ -181,7 +186,7 @@ Headless::process(Message msg)
         case Msg::RSH_DONE:
 
             // The script runs in the main shell (id 0)
-            if (msg.value == 0) wakeUp();
+            if (scriptQueued && msg.value == 0) wakeUp();
             break;
 
         case Msg::ABORT:
@@ -215,6 +220,12 @@ Headless::reportSize()
     printf("             Paula : %zu bytes\n", sizeof(Paula));
     printf("       PixelEngine : %zu bytes\n", sizeof(PixelEngine));
     printf("     RemoteManager : %zu bytes\n", sizeof(RemoteManager));
+    printf("       Motherboard : %zu bytes\n", sizeof(Motherboard));
+    printf("           FatGary : %zu bytes\n", sizeof(FatGary));
+    printf("             Gayle : %zu bytes\n", sizeof(Gayle));
+    printf("            Ramsey : %zu bytes\n", sizeof(Ramsey));
+    printf("         SuperDMAC : %zu bytes\n", sizeof(SuperDMAC));
+    printf("     IDEController : %zu bytes\n", sizeof(IDEController));
     printf("               RTC : %zu bytes\n", sizeof(RTC));
     printf("        RetroShell : %zu bytes\n", sizeof(RetroShell));
     printf("           Sampler : %zu bytes\n", sizeof(Sampler));
@@ -299,11 +310,17 @@ Headless::smokeTestScript[] = {
     "amiga set WARP_MODE AUTO",
     "amiga set WARP_MODE NEVER",
     
-    "amiga init A1000_OCS_1MB",
-    "amiga init A500_OCS_1MB",
-    "amiga init A500_ECS_1MB",
-    "amiga init A500_PLUS_1MB",
-    "amiga init A1200_2MB",
+    "amiga init A500",
+    "amiga init A1000",
+    "amiga init A2000",
+    "amiga init A500P",
+    "amiga init A600",
+    "amiga init A1200",
+    "amiga init A3000",
+    "amiga init A4000",
+    "amiga profile DEFAULT",
+    "amiga profile GAMING",
+    "amiga profile PRODUCTIVITY",
     "amiga power off",
     "amiga reset",
 
@@ -321,6 +338,12 @@ Headless::smokeTestScript[] = {
     "mem set FAST_RAM 2048",
     "mem set FAST_RAM 4096",
     "mem set FAST_RAM 8192",
+    "mem set MOBO_RAM 0",
+    "mem set MOBO_RAM 1024",
+    "mem set MOBO_RAM 16384",
+    "mem set Z3_RAM 0",
+    "mem set Z3_RAM 16384",
+    "mem set Z3_RAM 0",
     "mem set EXT_START 0xE0",
     "mem set EXT_START 0xF0",
     "mem set SAVE_ROMS true",
@@ -329,10 +352,6 @@ Headless::smokeTestScript[] = {
     "mem set SLOW_RAM_DELAY false",
     "mem set SLOW_RAM_MIRROR true",
     "mem set SLOW_RAM_MIRROR false",
-    "mem set BANKMAP A500",
-    "mem set BANKMAP A1000",
-    "mem set BANKMAP A2000A",
-    "mem set BANKMAP A2000B",
     "mem set UNMAPPING_TYPE FLOATING",
     "mem set UNMAPPING_TYPE ALL_ZEROES",
     "mem set UNMAPPING_TYPE ALL_ONES",
@@ -439,6 +458,8 @@ Headless::smokeTestScript[] = {
     "xray set DMA_CHANNEL7 false",
 
     "monitor",
+    "monitor init TFT",
+    "monitor init CRT",
     "monitor set PALETTE COLOR",
     "monitor set PALETTE BLACK_WHITE",
     "monitor set PALETTE PAPER_WHITE",
@@ -483,6 +504,17 @@ Headless::smokeTestScript[] = {
     "rtc set MODEL NONE",
     "rtc set MODEL OKI",
     "rtc set MODEL RICOH",
+
+    "motherboard",
+    "motherboard set MODEL A500",
+    "motherboard set MODEL A500P",
+    "motherboard set MODEL A600",
+    "motherboard set MODEL A1000",
+    "motherboard set MODEL A2000A",
+    "motherboard set MODEL A2000B",
+    "motherboard set MODEL A1200",
+    "motherboard set MODEL A3000",
+    "motherboard set MODEL A4000",
 
     "keyboard",
     "keyboard set ACCURACY 0",
@@ -696,6 +728,20 @@ Headless::smokeTestScript[] = {
 
     "",
     "? rtc",
+
+    "",
+    "? ramsey",
+
+    "",
+    "? sdmac",
+    "? ide",
+
+    "",
+    "? fatgary",
+    "? gayle",
+
+    "",
+    "? motherboard",
 
     "",
     "? zorro",

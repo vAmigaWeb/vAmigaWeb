@@ -300,6 +300,14 @@ RomManager::registerAmigaRoms()
         .vendor     = RomVendor::COMMODORE,
         .type       = RomType::AMIGA_KICKSTART
     },{
+        .crc        = CRC32_KICK31_40_070_A4000,
+        .title      = "Kickstart 3.1",
+        .revision   = "Rev 40.070",
+        .released   = { 1994, 2 },
+        .platform   = RomPlatform::Amiga,
+        .vendor     = RomVendor::COMMODORE,
+        .type       = RomType::AMIGA_KICKSTART
+    },{
         .crc        = CRC32_KICK31_40_070_A4000T,
         .title      = "Kickstart 3.1",
         .revision   = "Rev 40.070",
@@ -643,6 +651,14 @@ RomManager::registerAmigaRoms()
         .released   = { 2025, 6 },
         .platform   = RomPlatform::Amiga,
         .vendor     = RomVendor::EMUTOS,
+        .type       = RomType::AMIGA_KICKSTART
+    },{
+        .crc        = CRC32_KICKSLOP_0_2_72,
+        .title      = "KickSlopStart Kickstart replacement",
+        .revision   = "Version 0.2.72",
+        .released   = { 2026, 11 },
+        .platform   = RomPlatform::Amiga,
+        .vendor     = RomVendor::THAOLIA,
         .type       = RomType::AMIGA_KICKSTART
     },{
         .crc        = CRC32_DIAG11,

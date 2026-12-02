@@ -32,18 +32,25 @@ enum class MemSrc : long
     RTC,
     CUSTOM,
     CUSTOM_MIRROR,
-    AUTOCONF,
-    ZOR,
+    ZOR2_AUTOCONF,
+    ZOR2,
     ROM,
     ROM_MIRROR,
     WOM,
-    EXT
+    EXT,
+    MOBO,
+    ZOR3_AUTOCONF,
+    ZOR3,
+    MOBO_REGS,
+    SDMAC,
+    IDE,
+    GAYLE
 };
 
 struct MemSrcEnum : utl::Reflectable<MemSrcEnum, MemSrc>
 {
     static constexpr long minVal = 0;
-    static constexpr long maxVal = (long)MemSrc::EXT;
+    static constexpr long maxVal = (long)MemSrc::GAYLE;
     
     static const char *_key(long value) { return _key(MemSrc(value)); }
     static const char *_key(MemSrc value)
@@ -61,12 +68,19 @@ struct MemSrcEnum : utl::Reflectable<MemSrcEnum, MemSrc>
             case MemSrc::RTC:            return "RTC";
             case MemSrc::CUSTOM:         return "CUSTOM";
             case MemSrc::CUSTOM_MIRROR:  return "CUSTOM_MIRROR";
-            case MemSrc::AUTOCONF:       return "AUTOCONF";
-            case MemSrc::ZOR:            return "ZOR";
+            case MemSrc::ZOR2_AUTOCONF:  return "ZOR2_AUTOCONF";
+            case MemSrc::ZOR2:           return "ZOR2";
             case MemSrc::ROM:            return "ROM";
             case MemSrc::ROM_MIRROR:     return "ROM_MIRROR";
             case MemSrc::WOM:            return "WOM";
             case MemSrc::EXT:            return "EXT";
+            case MemSrc::MOBO:           return "MOBO";
+            case MemSrc::ZOR3_AUTOCONF:  return "ZOR3_AUTOCONF";
+            case MemSrc::ZOR3:           return "ZOR3";
+            case MemSrc::MOBO_REGS:      return "MOBO_REGS";
+            case MemSrc::SDMAC:          return "SDMAC";
+            case MemSrc::IDE:            return "IDE";
+            case MemSrc::GAYLE:          return "GAYLE";
         }
         return "???";
     }
@@ -86,12 +100,19 @@ struct MemSrcEnum : utl::Reflectable<MemSrcEnum, MemSrc>
             case MemSrc::RTC:            return "Real-time clock";
             case MemSrc::CUSTOM:         return "Custom chips";
             case MemSrc::CUSTOM_MIRROR:  return "Custom chips mirror";
-            case MemSrc::AUTOCONF:       return "Auto config";
-            case MemSrc::ZOR:            return "Zorro boards";
+            case MemSrc::ZOR2_AUTOCONF:  return "Zorro II auto config";
+            case MemSrc::ZOR2:           return "Zorro II boards";
             case MemSrc::ROM:            return "Kickstart ROM";
             case MemSrc::ROM_MIRROR:     return "Kickstart ROM mirror";
             case MemSrc::WOM:            return "Write-only memory";
             case MemSrc::EXT:            return "Extension ROM";
+            case MemSrc::MOBO:           return "Motherboard RAM";
+            case MemSrc::ZOR3_AUTOCONF:  return "Zorro III auto config";
+            case MemSrc::ZOR3:           return "Zorro III boards";
+            case MemSrc::MOBO_REGS:      return "Motherboard registers";
+            case MemSrc::SDMAC:          return "SCSI controller";
+            case MemSrc::IDE:            return "IDE controller";
+            case MemSrc::GAYLE:          return "Gayle";
         }
         return "???";
     }
@@ -123,47 +144,6 @@ struct AccessorEnum : utl::Reflectable<AccessorEnum, Accessor>
     static const char *help(Accessor value)
     {
         return "";
-    }
-};
-
-/// Memory bank layout of an Amiga model.
-enum class BankMap : long
-{
-    A500,
-    A1000,
-    A2000A,
-    A2000B,
-    A1200
-};
-
-struct BankMapEnum : utl::Reflectable<BankMapEnum, BankMap>
-{
-    static constexpr long minVal = 0;
-    static constexpr long maxVal = long(BankMap::A1200);
-    
-    static const char *_key(BankMap value)
-    {
-        switch (value) {
-                
-            case BankMap::A500:    return "A500";
-            case BankMap::A1000:   return "A1000";
-            case BankMap::A2000A:  return "A2000A";
-            case BankMap::A2000B:  return "A2000B";
-            case BankMap::A1200:   return "A1200";
-        }
-        return "???";
-    }
-    static const char *help(BankMap value)
-    {
-        switch (value) {
-                
-            case BankMap::A500:    return "Amiga 500 memory layout";
-            case BankMap::A1000:   return "Amiga 1000 memory layout";
-            case BankMap::A2000A:  return "Amiga 2000A memory layout";
-            case BankMap::A2000B:  return "Amiga 2000B memory layout";
-            case BankMap::A1200:   return "Amiga 1200 memory layout";
-        }
-        return "???";
     }
 };
 
@@ -249,6 +229,8 @@ typedef struct
     i32 chipSize;
     i32 slowSize;                           ///< Slow RAM size (in bytes)
     i32 fastSize;                           ///< Fast RAM size (in bytes)
+    i32 moboSize;                           ///< Motherboard RAM size (in bytes)
+    i32 z3Size;                             ///< Zorro III RAM size (in bytes)
     
     /// ROM size in bytes
     i32 romSize;
@@ -258,9 +240,6 @@ typedef struct
     /// First memory page where the extended ROM is blended it
     u32 extStart;
     
-    /// Data bus width (16 or 32)
-    u8 busWidth;
-    
     /// Indicates if snapshots should contain Roms
     bool saveRoms;
     
@@ -269,9 +248,6 @@ typedef struct
     
     /// Special ECS feature
     bool slowRamMirror;
-    
-    /// Memory layout
-    BankMap bankMap;
     
     /// Ram contents on startup
     RamInitPattern ramInitPattern;

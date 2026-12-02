@@ -64,6 +64,7 @@ Amiga::Amiga(class Emulator& ref, isize id) : CoreComponent(ref, id)
         &audioPort,
         &videoPort,
         &rtc,
+        &motherboard,
         &denise,
         &paula,
         &zorro,
@@ -85,6 +86,7 @@ Amiga::Amiga(class Emulator& ref, isize id) : CoreComponent(ref, id)
         &hd2con,
         &hd3con,
         &ramExpansion,
+        &z3RamExpansion,
         &diagBoard,
         &ciaA,
         &ciaB,
@@ -231,7 +233,7 @@ Amiga::checkOption(Opt opt, i64 value)
                 throw CoreError(CoreError::OPT_INV_ARG, TVEnum::keyList());
             }
             return;
-            
+
         case Opt::AMIGA_WARP_BOOT:
             
             return;
@@ -249,9 +251,6 @@ Amiga::checkOption(Opt opt, i64 value)
             
         case Opt::AMIGA_SPEED_BOOST:
             
-            //if (value < 50 || value > 200) {
-            //    throw CoreError(CoreError::OPT_INV_ARG, "50...200");
-            //}
             return;
             
         case Opt::AMIGA_RUN_AHEAD:
@@ -280,7 +279,7 @@ Amiga::setOption(Opt option, i64 value)
                 agnus.setVideoFormat(config.type);
             }
             return;
-            
+
         case Opt::AMIGA_WARP_BOOT:
             
             config.warpBoot = isize(value);
@@ -700,79 +699,347 @@ Amiga::set(const string &opt, const string &value, const std::vector<isize> obji
     set(Opt(utl::parseEnum<OptEnum>(opt)), value, objids);
 }
 
-void
-Amiga::set(ConfigScheme scheme)
+OptionList
+Amiga::presetOptions(ModelPreset model)
 {
-    ConfigSchemeEnum::validate(scheme);
+    ModelPresetEnum::validate(model);
 
-    emulator.revertToDefaultConfig();
+    /* A model preset sets all options of the Hardware and the Peripherals
+     * panel. It leaves all other options untouched, especially the ones owned
+     * by the monitor and the profile presets.
+     */
+    OptionList result = {
 
-    switch(scheme) {
-            
-        case ConfigScheme::A1000_OCS_1MB:
-            
-            set(Opt::CPU_REVISION, (i64)CPURev::CPU_68000);
-            set(Opt::CPU_OVERCLOCKING, 0);
-            set(Opt::AGNUS_REVISION, (i64)AgnusRevision::OCS_OLD);
-            set(Opt::DENISE_REVISION, (i64)DeniseRev::OCS);
-            set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-            set(Opt::MEM_BUS_WIDTH, 16);
-            set(Opt::MEM_CHIP_RAM, 512);
-            set(Opt::MEM_SLOW_RAM, 512);
+        // Options that are identical for all models
+        { Opt::MEM_RAM_INIT_PATTERN,    (i64)RamInitPattern::ALL_ZEROES },
+        { Opt::MEM_UNMAPPING_TYPE,      (i64)UnmappedMemory::FLOATING }
+    };
+
+    switch (model) {
+
+        case ModelPreset::A500:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68000 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    0 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::OCS },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::OCS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::NONE },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A500 },
+                { Opt::MEM_CHIP_RAM,        512 },
+                { Opt::MEM_SLOW_RAM,        512 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
             break;
-            
-        case ConfigScheme::A500_OCS_1MB:
-            
-            set(Opt::CPU_REVISION, (i64)CPURev::CPU_68000);
-            set(Opt::CPU_OVERCLOCKING, 0);
-            set(Opt::AGNUS_REVISION, (i64)AgnusRevision::OCS);
-            set(Opt::DENISE_REVISION, (i64)DeniseRev::OCS);
-            set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-            set(Opt::MEM_BUS_WIDTH, 16);
-            set(Opt::MEM_CHIP_RAM, 512);
-            set(Opt::MEM_SLOW_RAM, 512);
+
+        case ModelPreset::A1000:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68000 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    0 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::OCS_OLD },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::OCS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::NONE },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A1000 },
+                { Opt::MEM_CHIP_RAM,        512 },
+                { Opt::MEM_SLOW_RAM,        512 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
             break;
-            
-        case ConfigScheme::A500_ECS_1MB:
-            
-            set(Opt::CPU_REVISION, (i64)CPURev::CPU_68000);
-            set(Opt::CPU_OVERCLOCKING, 0);
-            set(Opt::AGNUS_REVISION, (i64)AgnusRevision::ECS_1MB);
-            set(Opt::DENISE_REVISION, (i64)DeniseRev::OCS);
-            set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-            set(Opt::MEM_BUS_WIDTH, 16);
-            set(Opt::MEM_CHIP_RAM, 512);
-            set(Opt::MEM_SLOW_RAM, 512);
+
+        case ModelPreset::A2000:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68000 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    0 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::ECS_1MB },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::OCS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::OKI },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A2000B },
+                { Opt::MEM_CHIP_RAM,        512 },
+                { Opt::MEM_SLOW_RAM,        512 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
             break;
-            
-        case ConfigScheme::A500_PLUS_1MB:
-            
-            set(Opt::CPU_REVISION, (i64)CPURev::CPU_68000);
-            set(Opt::CPU_OVERCLOCKING, 0);
-            set(Opt::AGNUS_REVISION, (i64)AgnusRevision::ECS_2MB);
-            set(Opt::DENISE_REVISION, (i64)DeniseRev::ECS);
-            set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-            set(Opt::MEM_BUS_WIDTH, 16);
-            set(Opt::MEM_CHIP_RAM, 512);
-            set(Opt::MEM_SLOW_RAM, 512);
+
+        case ModelPreset::A500P:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68000 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    0 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::ECS_2MB },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::ECS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::OKI },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A500P },
+                { Opt::MEM_CHIP_RAM,        1024 },
+                { Opt::MEM_SLOW_RAM,        0 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
             break;
- 
-        case ConfigScheme::A1200_2MB:
-            
-            set(Opt::CPU_REVISION, (i64)CPURev::CPU_68EC020);
-            set(Opt::CPU_OVERCLOCKING, 2);
-            set(Opt::AGNUS_REVISION, (i64)AgnusRevision::AGA);
-            set(Opt::DENISE_REVISION, (i64)DeniseRev::AGA);
-            set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-            set(Opt::MEM_BUS_WIDTH, 32);
-            set(Opt::MEM_CHIP_RAM, 2048);
-            set(Opt::MEM_SLOW_RAM, 0);
-            set(Opt::MEM_BANKMAP, (i64)BankMap::A1200);
+
+        case ModelPreset::A600:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68000 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    0 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::ECS_2MB },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::ECS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_PLCC },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::NONE },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A600 },
+                { Opt::MEM_CHIP_RAM,        1024 },
+                { Opt::MEM_SLOW_RAM,        0 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
             break;
-            
+
+        case ModelPreset::A1200:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68EC020 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::NONE },
+                { Opt::CPU_OVERCLOCKING,    2 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::AGA },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::AGA },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_PLCC },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::NONE },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A1200 },
+                { Opt::MEM_CHIP_RAM,        2048 },
+                { Opt::MEM_SLOW_RAM,        0 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        0 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
+            break;
+
+        case ModelPreset::A3000:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68030 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::M68882 },
+                { Opt::CPU_OVERCLOCKING,    4 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::ECS_2MB },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::ECS },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::RICOH },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A3000 },
+                { Opt::MEM_CHIP_RAM,        1024 },
+                { Opt::MEM_SLOW_RAM,        0 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        1024 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   true }
+            });
+            break;
+
+        case ModelPreset::A4000:
+
+            result.insert(result.end(), {
+
+                { Opt::CPU_REVISION,        (i64)CPURev::M68EC030 },
+                { Opt::CPU_COPROCESSOR,     (i64)Copro::M68882 },
+                { Opt::CPU_OVERCLOCKING,    4 },
+                { Opt::AGNUS_REVISION,      (i64)AgnusRevision::AGA },
+                { Opt::DENISE_REVISION,     (i64)DeniseRev::AGA },
+                { Opt::AMIGA_VIDEO_FORMAT,  (i64)TV::PAL },
+                { Opt::CIA_REVISION,        (i64)CIARev::MOS_8520_DIP },
+                { Opt::RTC_MODEL,           (i64)RTCRevision::RICOH },
+                { Opt::MOBO_MODEL,          (i64)MotherboardModel::A4000 },
+                { Opt::MEM_CHIP_RAM,        2048 },
+                { Opt::MEM_SLOW_RAM,        0 },
+                { Opt::MEM_FAST_RAM,        0 },
+                { Opt::MEM_MOBO_RAM,        2048 },
+                { Opt::MEM_Z3_RAM,          0 },
+                { Opt::MON_FLICKER_FIXER,   false }
+            });
+            break;
+
         default:
             fatalError;
     }
+
+    // Peripherals
+    auto floppies = model == ModelPreset::A500 || model == ModelPreset::A1000 ? 1 : 2;
+    auto hardDrives =
+    model == ModelPreset::A600 ||
+    model == ModelPreset::A3000 ||
+    model == ModelPreset::A4000 ? 1 : 0;
+
+    for (isize i = 0; i < 4; i++) {
+
+        result.insert(result.end(), {
+
+            { Opt::DRIVE_CONNECT,   i < floppies,                   i },
+            { Opt::DRIVE_TYPE,      (i64)FloppyDriveType::DD_35,    i },
+            { Opt::DRIVE_RPM,       300,                            i },
+            { Opt::HDC_CONNECT,     i < hardDrives,                 i },
+            { Opt::HDR_TYPE,        (i64)HardDriveType::GENERIC,    i }
+        });
+    }
+    result.push_back({ Opt::SER_DEVICE, (i64)SerialPortDevice::NONE });
+
+    return result;
+}
+
+OptionList
+Amiga::presetOptions(MonitorPreset monitor)
+{
+    MonitorPresetEnum::validate(monitor);
+
+    /* A monitor preset changes the image options. It leaves the geometry
+     * (centering, zoom) untouched, because it reflects the user's personal
+     * preference rather than the monitor type. The flicker fixer is owned by
+     * the model preset.
+     */
+    auto crt = monitor == MonitorPreset::CRT;
+
+    return {
+
+        { Opt::MON_PALETTE,             (i64)Palette::COLOR },
+        { Opt::MON_GAMMA_IN,            280 },
+        { Opt::MON_GAMMA_OUT,           220 },
+        { Opt::MON_BRIGHTNESS,          crt ? 60 : 50 },
+        { Opt::MON_CONTRAST,            100 },
+        { Opt::MON_SATURATION,          50 },
+        { Opt::MON_UPSCALER,            (i64)Upscaler::NONE },
+        { Opt::MON_ENHANCER,            (i64)Upscaler::NONE },
+        { Opt::MON_BLUR,                true },
+        { Opt::MON_BLUR_RADIUS,         crt ? 1 : 0 },
+        { Opt::MON_BLOOM,               crt },
+        { Opt::MON_BLOOM_RADIUS,        200 },
+        { Opt::MON_BLOOM_BRIGHTNESS,    200 },
+        { Opt::MON_BLOOM_WEIGHT,        100 },
+        { Opt::MON_DOTMASK,             (i64)(crt ? Dotmask::BISECTED : Dotmask::NONE) },
+        { Opt::MON_DOTMASK_BRIGHTNESS,  550 },
+        { Opt::MON_SCANLINES,           (i64)(crt ? Scanlines::SUPERIMPOSE : Scanlines::NONE) },
+        { Opt::MON_SCANLINE_BRIGHTNESS, 550 },
+        { Opt::MON_SCANLINE_WEIGHT,     110 },
+        { Opt::MON_DISALIGNMENT,        0 }
+    };
+}
+
+OptionList
+Amiga::presetOptions(ProfilePreset profile)
+{
+    ProfilePresetEnum::validate(profile);
+
+    /* A profile preset changes how the emulator behaves. It sets all options
+     * of the Compatibility panel, using the accurate settings for gaming, the
+     * standard settings by default, and the accelerated settings for
+     * productivity. It leaves the hardware untouched.
+     */
+    auto gaming = profile == ProfilePreset::GAMING;
+    auto productivity = profile == ProfilePreset::PRODUCTIVITY;
+    auto warp = profile == ProfilePreset::DEFAULT ? Warp::NEVER : Warp::AUTO;
+    auto mechanics = productivity ? DriveMechanics::NONE : DriveMechanics::A1010;
+
+    return {
+
+        // Performance
+        { Opt::AMIGA_WARP_BOOT,         productivity ? 10 : 0 },
+        { Opt::AMIGA_WARP_MODE,         (i64)warp },
+        { Opt::AMIGA_VSYNC,             gaming },
+        { Opt::AMIGA_SPEED_BOOST,       100 },
+        { Opt::AMIGA_RUN_AHEAD,         gaming ? 3 : 0 },
+        { Opt::DENISE_FRAME_SKIPPING,   16 },
+
+        // Compatibility
+        { Opt::BLITTER_ACCURACY,        productivity ? 0 : 2 },
+        { Opt::AGNUS_PTR_DROPS,         true },
+        { Opt::CIA_TODBUG,              true },
+        { Opt::CIA_ECLOCK_SYNCING,      !productivity },
+        { Opt::DC_SPEED,                productivity ? -1 : 1 },
+        { Opt::DC_LOCK_DSKSYNC,         false },
+        { Opt::DC_AUTO_DSKSYNC,         false },
+        { Opt::DRIVE_MECHANICS,         (i64)mechanics },
+        { Opt::KBD_ACCURACY,            !productivity },
+        { Opt::DENISE_CLX_SPR_SPR,      gaming },
+        { Opt::DENISE_CLX_SPR_PLF,      gaming },
+        { Opt::DENISE_CLX_PLF_PLF,      gaming },
+        { Opt::MEM_SLOW_RAM_DELAY,      true },
+        { Opt::MEM_SLOW_RAM_MIRROR,     true },
+
+        // Joystick
+        { Opt::JOY_AUTOFIRE,            false },
+        { Opt::JOY_AUTOFIRE_BURSTS,     false },
+        { Opt::JOY_AUTOFIRE_BULLETS,    3 },
+        { Opt::JOY_AUTOFIRE_DELAY,      5 }
+    };
+}
+
+void
+Amiga::set(const OptionList &options)
+{
+    for (auto &o : options) {
+
+        if (o.id < 0) {
+            set(o.option, o.value);
+        } else {
+            set(o.option, o.value, { o.id });
+        }
+    }
+}
+
+void
+Amiga::set(ModelPreset model)
+{
+    auto options = presetOptions(model);
+
+    // Hardware options can only be changed in power-off state
+    emulator.powerOff();
+    set(options);
+    emulator.hardReset();
+}
+
+void
+Amiga::set(MonitorPreset monitor)
+{
+    set(presetOptions(monitor));
+}
+
+void
+Amiga::set(ProfilePreset profile)
+{
+    set(presetOptions(profile));
 }
 
 Configurable *
@@ -926,11 +1193,10 @@ Amiga::_dump(Category category, std::ostream &os) const
         bool dmaen = dmacon & DMAEN;
         auto intreq = paula.intreq;
         auto intena = (paula.intena & 0x8000) ? paula.intena : 0;
-        auto fc = cpu.readFC();
+        auto fc = cpu.getFC();
         char empty = '.';
 
-        char sr[32];
-        (void)cpu.disassembleSR(sr);
+        auto sr = cpu.disass("%f", cpu.getPC0());
 
         os << std::setfill('0');
         os << "DMACON  INTREQ / INTENA  STATUS REGISTER  IPL FCP" << std::endl;
@@ -1091,9 +1357,19 @@ Amiga::update(CmdQueue &queue)
                     set(cmd.config.option, cmd.config.value, { });
                     break;
 
-                case Cmd::CONFIG_SCHEME:
+                case Cmd::CONFIG_MODEL:
 
-                    set(ConfigScheme(cmd.value));
+                    set(ModelPreset(cmd.value));
+                    break;
+
+                case Cmd::CONFIG_MONITOR:
+
+                    set(MonitorPreset(cmd.value));
+                    break;
+
+                case Cmd::CONFIG_PROFILE:
+
+                    set(ProfilePreset(cmd.value));
                     break;
 
                 case Cmd::NONE:
@@ -1240,9 +1516,13 @@ Amiga::update(CmdQueue &queue)
 
         // Tell the GUI about a configuration request (a sender that waits for
         // the outcome gets the exception from its completion handler instead)
-        if (cmd.type == Cmd::CONFIG || cmd.type == Cmd::CONFIG_ALL || cmd.type == Cmd::CONFIG_SCHEME) {
+        auto isPreset = cmd.type == Cmd::CONFIG_MODEL ||
+                        cmd.type == Cmd::CONFIG_MONITOR ||
+                        cmd.type == Cmd::CONFIG_PROFILE;
 
-            ConfigMsg cfg = cmd.type == Cmd::CONFIG_SCHEME ?
+        if (cmd.type == Cmd::CONFIG || cmd.type == Cmd::CONFIG_ALL || isPreset) {
+
+            ConfigMsg cfg = isPreset ?
                 ConfigMsg { .option = -1, .id = -1, .value = cmd.value } :
                 ConfigMsg { .option = i32(cmd.config.option),
                             .id = cmd.type == Cmd::CONFIG ? i32(cmd.config.id) : -1,

@@ -21,6 +21,7 @@
 #include "Denise.h"
 #include "Memory.h"
 #include "Paula.h"
+#include "Motherboard.h"
 #include "RTC.h"
 
 // Ports
@@ -112,6 +113,7 @@ public:
     Denise denise = Denise(*this);
     Paula paula = Paula(*this);
     RTC rtc = RTC(*this);
+    Motherboard motherboard = Motherboard(*this);
 
     // Ports
     AudioPort audioPort = AudioPort(*this);
@@ -140,6 +142,7 @@ public:
     HdController hd2con = HdController(*this, hd2);
     HdController hd3con = HdController(*this, hd3);
     RamExpansion ramExpansion = RamExpansion(*this);
+    Z3RamExpansion z3RamExpansion = Z3RamExpansion(*this);
     DiagBoard diagBoard= DiagBoard(*this);
 
     // Other Peripherals
@@ -239,6 +242,7 @@ public:
         CLONE(audioPort)
         CLONE(videoPort)
         CLONE(rtc)
+        CLONE(motherboard)
         CLONE(denise)
         CLONE(paula)
         CLONE(zorro)
@@ -259,6 +263,7 @@ public:
         CLONE(hd2con)
         CLONE(hd3con)
         CLONE(ramExpansion)
+        CLONE(z3RamExpansion)
         CLONE(diagBoard)
         CLONE(ciaA)
         CLONE(ciaB)
@@ -374,7 +379,23 @@ public:
     void set(const string &opt, const string &value, const std::vector<isize> objids = { });
 
     // Configures the emulator to match a specific Amiga model
-    void set(ConfigScheme model);
+    void set(ModelPreset model);
+
+    // Configures the monitor to match a specific monitor type
+    void set(MonitorPreset monitor);
+
+    // Configures the emulator for a specific usage profile
+    void set(ProfilePreset profile);
+
+    // Returns the options that are set by a preset
+    static OptionList presetOptions(ModelPreset model);
+    static OptionList presetOptions(MonitorPreset monitor);
+    static OptionList presetOptions(ProfilePreset profile);
+
+private:
+
+    // Sets a list of options
+    void set(const OptionList &options);
 
 public:
 

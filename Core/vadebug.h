@@ -171,6 +171,17 @@ using utl::isize;
     /* Real-time clock */                                                     \
     E(LOG_RTC,            LOG_OFF,  "Real-time clock")                        \
                                                                               \
+    /* Memory controller */                                                   \
+    E(LOG_RMY,            LOG_OFF,  "Ramsey")                                 \
+    E(LOG_GRY,            LOG_OFF,  "Fat Gary")                               \
+    E(LOG_GAY,            LOG_OFF,  "Gayle")                                  \
+                                                                              \
+    /* SCSI controller */                                                     \
+    E(LOG_SDM,            LOG_OFF,  "SuperDMAC")                              \
+                                                                              \
+    /* IDE controller */                                                      \
+    E(LOG_IDE,            LOG_OFF,  "IDE controller")                         \
+                                                                              \
     /* Keyboard */                                                            \
     E(LOG_KBD,            LOG_OFF,  "Keyboard")                               \
     E(LOG_KEY,            LOG_OFF,  "Keyboard key events")                    \
