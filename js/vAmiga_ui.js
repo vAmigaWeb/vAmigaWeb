@@ -4088,7 +4088,7 @@ $('#amiga_model_settings').append(`
 </div>
 <div class="custom-control custom-switch mt-3">
     <input type="checkbox" class="custom-control-input" id="ntsc_pixel_ratio_switch" />
-    <label class="custom-control-label" for="ntsc_pixel_ratio_switch">NTSC <span style="font-size: smaller;">(instead of PAL)</span></label>
+    <label class="custom-control-label" for="ntsc_pixel_ratio_switch">NTSC <span style="font-size: x-small;">(instead of PAL)</span></label>
 </div>
 </div>
 <div class="mt-4">Kickstart</div><span style="font-size: smaller;">(changing a rom restarts the machine)</span>
