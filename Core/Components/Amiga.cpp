@@ -600,6 +600,11 @@ Amiga::initWorkspace()
     /* This function is called at the beginning of a workspace script */
     
     emulator.powerOff();
+
+    // Older workspace scripts may not contain these newer options.
+    set(Opt::CPU_COPROCESSOR, 0);
+    set(Opt::MEM_MOBO_RAM, 0);
+    set(Opt::MEM_Z3_RAM, 0);
 }
 
 void
