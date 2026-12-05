@@ -48,19 +48,26 @@ public:
     class LogicAnalyzer &logicAnalyzer;
     class Memory &mem;
     class Monitor &monitor;
+    class Motherboard &motherboard;
     class MsgQueue &msgQueue;
     class OSDebugger &osDebugger;
     class Paula &paula;
     class PixelEngine &pixelEngine;
     class RamExpansion &ramExpansion;
+    class Ramsey &ramsey;
     class RemoteManager &remoteManager;
     class RetroShell &retroShell;
     class RetroShell &rshShell;
     class RetroShell &rpcShell;
     class RTC &rtc;
     class SerialPort &serialPort;
+    class FatGary &fatGary;
+    class Gayle &gayle;
+    class SuperDMAC &sdmac;
+    class IDEController &ide;
     class UART &uart;
     class VideoPort &videoPort;
+    class Z3RamExpansion &z3RamExpansion;
     class ZorroManager &zorro;
 
     class FloppyDrive *df[4] = { &df0, &df1, &df2, &df3 };

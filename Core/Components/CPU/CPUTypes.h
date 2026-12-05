@@ -22,23 +22,35 @@ namespace vamiga {
 /// CPU revision.
 enum class CPURev : long
 {
-    CPU_68000,
-    CPU_68010,
-    CPU_68EC020
+    M68000,
+    M68010,
+    M68EC020,
+    M68020,
+    M68EC030,
+    M68030,
+    M68EC040,
+    M68LC040,
+    M68040
 };
 
 struct CPURevEnum : utl::Reflectable<CPURevEnum, CPURev>
 {
     static constexpr long minVal = 0;
-    static constexpr long maxVal = long(CPURev::CPU_68EC020);
+    static constexpr long maxVal = long(CPURev::M68040);
     
     static const char *_key(CPURev value)
     {
         switch (value) {
                 
-            case CPURev::CPU_68000:     return "68000";
-            case CPURev::CPU_68010:     return "68010";
-            case CPURev::CPU_68EC020:   return "68EC020";
+            case CPURev::M68000:       return "68000";
+            case CPURev::M68010:       return "68010";
+            case CPURev::M68EC020:     return "68EC020";
+            case CPURev::M68020:       return "68020";
+            case CPURev::M68EC030:     return "68EC030";
+            case CPURev::M68030:       return "68030";
+            case CPURev::M68EC040:     return "68EC040";
+            case CPURev::M68LC040:     return "68LC040";
+            case CPURev::M68040:       return "68040";
         }
         return "???";
     }
@@ -46,9 +58,15 @@ struct CPURevEnum : utl::Reflectable<CPURevEnum, CPURev>
     {
         switch (value) {
                 
-            case CPURev::CPU_68000:     return "Motorola 68000 CPU";
-            case CPURev::CPU_68010:     return "Motorola 68010 CPU";
-            case CPURev::CPU_68EC020:   return "Motorola 68EC020 CPU";
+            case CPURev::M68000:       return "Motorola 68000";
+            case CPURev::M68010:       return "Motorola 68010";
+            case CPURev::M68EC020:     return "Motorola 68EC020";
+            case CPURev::M68020:       return "Motorola 68020";
+            case CPURev::M68EC030:     return "Motorola 68EC030";
+            case CPURev::M68030:       return "Motorola 68030";
+            case CPURev::M68EC040:     return "Motorola 68EC040";
+            case CPURev::M68LC040:     return "Motorola 68LC040";
+            case CPURev::M68040:       return "Motorola 68040";
         }
         return "???";
     }
@@ -57,35 +75,35 @@ struct CPURevEnum : utl::Reflectable<CPURevEnum, CPURev>
 /// CPU revision the disassembler targets.
 enum class DasmRev : long
 {
-    DASM_68000,
-    DASM_68010,
-    DASM_68EC020,
-    DASM_68020,
-    DASM_68EC030,
-    DASM_68030,
-    DASM_68EC040,
-    DASM_68LC040,
-    DASM_68040
+    M68000,
+    M68010,
+    M68EC020,
+    M68020,
+    M68EC030,
+    M68030,
+    M68EC040,
+    M68LC040,
+    M68040
 };
 
 struct DasmRevEnum : utl::Reflectable<DasmRevEnum, DasmRev>
 {
     static constexpr long minVal = 0;
-    static constexpr long maxVal = long(DasmRev::DASM_68040);
+    static constexpr long maxVal = long(DasmRev::M68040);
     
     static const char *_key(DasmRev value)
     {
         switch (value) {
                 
-            case DasmRev::DASM_68000:    return "68000";
-            case DasmRev::DASM_68010:    return "68010";
-            case DasmRev::DASM_68EC020:  return "68EC020";
-            case DasmRev::DASM_68020:    return "68020";
-            case DasmRev::DASM_68EC030:  return "68EC030";
-            case DasmRev::DASM_68030:    return "68030";
-            case DasmRev::DASM_68EC040:  return "68EC040";
-            case DasmRev::DASM_68LC040:  return "68LC040";
-            case DasmRev::DASM_68040:    return "68040";
+            case DasmRev::M68000:      return "68000";
+            case DasmRev::M68010:      return "68010";
+            case DasmRev::M68EC020:    return "68EC020";
+            case DasmRev::M68020:      return "68020";
+            case DasmRev::M68EC030:    return "68EC030";
+            case DasmRev::M68030:      return "68030";
+            case DasmRev::M68EC040:    return "68EC040";
+            case DasmRev::M68LC040:    return "68LC040";
+            case DasmRev::M68040:      return "68040";
         }
         return "???";
     }
@@ -93,15 +111,15 @@ struct DasmRevEnum : utl::Reflectable<DasmRevEnum, DasmRev>
     {
         switch (value) {
                 
-            case DasmRev::DASM_68000:    return "Motorola 68000 instruction set";
-            case DasmRev::DASM_68010:    return "Motorola 68010 instruction set";
-            case DasmRev::DASM_68EC020:  return "Motorola 68EC020 instruction set";
-            case DasmRev::DASM_68020:    return "Motorola 68020 instruction set";
-            case DasmRev::DASM_68EC030:  return "Motorola 68EC030 instruction set";
-            case DasmRev::DASM_68030:    return "Motorola 68030 instruction set";
-            case DasmRev::DASM_68EC040:  return "Motorola 68EC040 instruction set";
-            case DasmRev::DASM_68LC040:  return "Motorola 68LC040 instruction set";
-            case DasmRev::DASM_68040:    return "Motorola 68040 instruction set";
+            case DasmRev::M68000:      return "Motorola 68000";
+            case DasmRev::M68010:      return "Motorola 68010";
+            case DasmRev::M68EC020:    return "Motorola 68EC020";
+            case DasmRev::M68020:      return "Motorola 68020";
+            case DasmRev::M68EC030:    return "Motorola 68EC030";
+            case DasmRev::M68030:      return "Motorola 68030";
+            case DasmRev::M68EC040:    return "Motorola 68EC040";
+            case DasmRev::M68LC040:    return "Motorola 68LC040";
+            case DasmRev::M68040:      return "Motorola 68040";
         }
         return "???";
     }
@@ -173,12 +191,48 @@ struct DasmNumbersEnum : utl::Reflectable<DasmNumbersEnum, DasmNumbers>
     {
         switch (value) {
                 
-            case DasmNumbers::HEX:      return "Hexadecimal numbers";
-            case DasmNumbers::DEC:      return "Decimal numbers";
+            case DasmNumbers::HEX:      return "Hexadecimal";
+            case DasmNumbers::DEC:      return "Decimal";
         }
         return "???";
     }
 };
+
+/// Coprocessor
+enum class Copro : long
+{
+    NONE,
+    M68881,
+    M68882
+};
+
+struct CoproEnum : utl::Reflectable<CoproEnum, Copro>
+{
+    static constexpr long minVal = 0;
+    static constexpr long maxVal = long(Copro::M68882);
+    
+    static const char *_key(Copro value)
+    {
+        switch (value) {
+                
+            case Copro::NONE:     return "NONE";
+            case Copro::M68881:   return "68881";
+            case Copro::M68882:   return "68882";
+        }
+        return "???";
+    }
+    static const char *help(Copro value)
+    {
+        switch (value) {
+
+            case Copro::NONE:     return "NONE";
+            case Copro::M68881:   return "M68881 FPU";
+            case Copro::M68882:   return "M68882 FPU";
+        }
+        return "???";
+    }
+};
+
 
 //
 // Structures
@@ -188,6 +242,7 @@ struct DasmNumbersEnum : utl::Reflectable<DasmNumbersEnum, DasmNumbers>
 typedef struct
 {
     CPURev revision;                        ///< Chip revision
+    Copro copro;                            ///< Coprocessor
     DasmRev dasmRevision;                   ///< Chip revision used by the disassembler
     DasmSyntax dasmSyntax;                  ///< Disassembler syntax
     DasmNumbers dasmNumbers;                ///< Disassembler number format

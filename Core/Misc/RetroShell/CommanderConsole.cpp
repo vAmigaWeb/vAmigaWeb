@@ -46,7 +46,7 @@ Console::commanderSummary()
     // ss << "RetroShell Commander" << std::endl << std::endl;
     
     ss << "Model   Chip    Slow    Fast    Agnus   Denise  ROM" << std::endl;
-    ss << std::setw(8) << std::left << BankMapEnum::key(BankMap(amiga.get(Opt::MEM_BANKMAP)));
+    ss << std::setw(8) << std::left << MotherboardModelEnum::key(MotherboardModel(amiga.get(Opt::MOBO_MODEL)));
     ss << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_CHIP_RAM)) + " MB");
     ss << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_SLOW_RAM)) + " MB");
     ss << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_FAST_RAM)) + " MB");
@@ -77,7 +77,7 @@ Console::initCommanderCommands(RSCommand &root)
         .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
 
             os << "Model   Chip    Slow    Fast    Agnus   Denise  ROM" << std::endl;
-            os << std::setw(8) << std::left << BankMapEnum::key(BankMap(amiga.get(Opt::MEM_BANKMAP)));
+            os << std::setw(8) << std::left << MotherboardModelEnum::key(MotherboardModel(amiga.get(Opt::MOBO_MODEL)));
             os << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_CHIP_RAM)) + " MB");
             os << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_SLOW_RAM)) + " MB");
             os << std::setw(8) << std::left << (std::to_string(amiga.get(Opt::MEM_FAST_RAM)) + " MB");
@@ -136,12 +136,12 @@ Console::initCommanderCommands(RSCommand &root)
         .ghelp  = { "Initializes the test environment" },
     });
     
-    for (auto &it : ConfigSchemeEnum::elements()) {
+    for (auto &it : RegressionSchemeEnum::elements()) {
  
         root.add({
             
-            .tokens = { "regression", "setup", ConfigSchemeEnum::key(it) },
-            .chelp  = { ConfigSchemeEnum::help(it) },
+            .tokens = { "regression", "setup", RegressionSchemeEnum::key(it) },
+            .chelp  = { RegressionSchemeEnum::help(it) },
             .args   = {
                 { .name = { "rom", "ROM file" }, .flags = rs::opt },
                 { .name = { "ext", "Extension ROM file" }, .flags = rs::opt }
@@ -151,16 +151,15 @@ Console::initCommanderCommands(RSCommand &root)
                     auto rom = args.contains("rom") ? host.makeAbsolute(args.at("rom")) : "";
                     auto ext = args.contains("ext") ? host.makeAbsolute(args.at("ext")) : "";
                     
-                    amiga.regressionTester.prepare(ConfigScheme(values[0]), rom, ext);
-                    emulator.set(ConfigScheme(values[0]));
+                    amiga.regressionTester.prepare(RegressionScheme(values[0]), rom, ext);
                 }, .payload = { isize(it) }
         });
         
         /*
         root.add({
             
-            .tokens = { "regression", "setup", ConfigSchemeEnum::key(it) },
-            .chelp  = { ConfigSchemeEnum::help(it) },
+            .tokens = { "regression", "setup", RegressionSchemeEnum::key(it) },
+            .chelp  = { RegressionSchemeEnum::help(it) },
             .args   = {
                 { .name = { "rom", "ROM file" }, .flags = rs::keyval | rs::opt },
                 { .name = { "ext", "Extension ROM file" }, .flags = rs::keyval | rs::opt }
@@ -170,8 +169,7 @@ Console::initCommanderCommands(RSCommand &root)
                     auto rom = args.contains("rom") ? host.makeAbsolute(args.at("rom")) : "";
                     auto ext = args.contains("ext") ? host.makeAbsolute(args.at("ext")) : "";
                     
-                    amiga.regressionTester.prepare(ConfigScheme(values[0]), rom, ext);
-                    emulator.set(ConfigScheme(values[0]));
+                    amiga.regressionTester.prepare(RegressionScheme(values[0]), rom, ext);
                 }, .payload = { isize(it) }
         });
         */
@@ -297,18 +295,37 @@ Console::initCommanderCommands(RSCommand &root)
     root.add({
         
         .tokens = { cmd, "init" },
-        .ghelp  = { "Initializes the Amiga with a predefined scheme" },
+        .ghelp  = { "Initializes the Amiga to match a specific model" },
     });
     
-    for (auto &it : ConfigSchemeEnum::elements()) {
+    for (auto &it : ModelPresetEnum::elements()) {
         
         root.add({
             
-            .tokens = { cmd, "init", ConfigSchemeEnum::key(it) },
-            .chelp  = { ConfigSchemeEnum::help(it) },
+            .tokens = { cmd, "init", ModelPresetEnum::key(it) },
+            .chelp  = { ModelPresetEnum::help(it) },
             .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
                 
-                emulator.set(ConfigScheme(values[0]));
+                emulator.set(ModelPreset(values[0]));
+            }, .payload = { isize(it) }
+        });
+    }
+
+    root.add({
+        
+        .tokens = { cmd, "profile" },
+        .ghelp  = { "Configures the emulator for a usage profile" },
+    });
+    
+    for (auto &it : ProfilePresetEnum::elements()) {
+        
+        root.add({
+            
+            .tokens = { cmd, "profile", ProfilePresetEnum::key(it) },
+            .chelp  = { ProfilePresetEnum::help(it) },
+            .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
+                
+                emulator.set(ProfilePreset(values[0]));
             }, .payload = { isize(it) }
         });
     }
@@ -461,6 +478,13 @@ Console::initCommanderCommands(RSCommand &root)
     //
     
     cmd = registerComponent(rtc);
+
+
+    //
+    // Components (Motherboard)
+    //
+
+    cmd = registerComponent(motherboard);
     
     
     //
@@ -527,6 +551,25 @@ Console::initCommanderCommands(RSCommand &root)
     //
     
     cmd = registerComponent(monitor);
+    
+    root.add({
+        
+        .tokens = { cmd, "init" },
+        .ghelp  = { "Configures the monitor to match a monitor type" },
+    });
+    
+    for (auto &it : MonitorPresetEnum::elements()) {
+        
+        root.add({
+            
+            .tokens = { cmd, "init", MonitorPresetEnum::key(it) },
+            .chelp  = { MonitorPresetEnum::help(it) },
+            .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
+                
+                emulator.set(MonitorPreset(values[0]));
+            }, .payload = { isize(it) }
+        });
+    }
     
     
     //
@@ -1011,7 +1054,7 @@ Console::initCommanderCommands(RSCommand &root)
         .chelp  = { "Opens the DMA debugger" },
         .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
             
-            emulator.set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_DMA);
+            emulator.set(Opt::XRAY_MODE, (i64)XRayMode::DMA);
         }
     });
     
@@ -1021,7 +1064,7 @@ Console::initCommanderCommands(RSCommand &root)
         .chelp  = { "Closes the DMA debugger" },
         .func   = [this] (std::ostream &os, const Arguments &args, const std::vector<isize> &values) {
             
-            emulator.set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_NONE);
+            emulator.set(Opt::XRAY_MODE, (i64)XRayMode::NONE);
         }
     });
     

@@ -14,6 +14,7 @@
 #include "CmdQueue.h"
 #include "GuardList.h"
 #include "Moira.h"
+#include "MediaError.h"
 #include "utl/storage.h"
 #include "utl/wrappers.h"
 
@@ -33,13 +34,15 @@ class CPU : public moira::Moira
 
     Options options = {
 
+        // CPU
         Opt::CPU_REVISION,
+        Opt::CPU_COPROCESSOR,
         Opt::CPU_DASM_REVISION,
         Opt::CPU_DASM_SYNTAX,
         Opt::CPU_DASM_NUMBERS,
         Opt::CPU_OVERCLOCKING,
         Opt::CPU_RESET_VAL,
-        Opt::CPU_START_DELAY
+        Opt::CPU_START_DELAY,        
     };
 
     // The current configuration
@@ -77,60 +80,10 @@ public:
 
         CLONE(debt)
         CLONE(slowCycles)
-
-        // CLONE(instrStyle)
-        // CLONE(dataStyle)
-        CLONE(clock)
-        CLONE(reg.pc)
-        CLONE(reg.pc0)
-        CLONE(reg.sr.t1)
-        CLONE(reg.sr.t0)
-        CLONE(reg.sr.s)
-        CLONE(reg.sr.m)
-        CLONE(reg.sr.x)
-        CLONE(reg.sr.n)
-        CLONE(reg.sr.z)
-        CLONE(reg.sr.v)
-        CLONE(reg.sr.c)
-        CLONE(reg.sr.ipl)
-        CLONE_ARRAY(reg.r)
-        CLONE(reg.usp)
-        CLONE(reg.isp)
-        CLONE(reg.msp)
-        CLONE(reg.ipl)
-        CLONE(reg.vbr)
-        CLONE(reg.sfc)
-        CLONE(reg.dfc)
-        CLONE(reg.cacr)
-        CLONE(reg.caar)
-
-        CLONE(queue.irc)
-        CLONE(queue.ird)
-
-        CLONE_ARRAY(iCache.cache)
-        CLONE(iCache.latch.addr)
-        CLONE(iCache.latch.data)
-        CLONE(budget.cp)
-        CLONE(budget.accumulated)
-        CLONE(budget.stalled)
-
-        CLONE(irqMode)
-        CLONE(ipl)
-        CLONE(fcl)
-        CLONE(fcSource)
-        CLONE(exception)
-        CLONE(loopModeDelay)
-        CLONE(readBuffer)
-        CLONE(writeBuffer)
-        CLONE(flags)
-
         CLONE(config)
 
-        if (cpuModel != other.cpuModel) {
-
-            setModel((moira::Model)other.config.revision,
-                     (moira::Model)other.config.dasmRevision);
-        }
+        // Configuration and state of the Moira core
+        copyState(other);
 
         return *this;
     }
@@ -147,72 +100,36 @@ private:
     {
         if (isSoftResetter(worker)) return;
 
+        // Items from CPU class
         worker
 
-        // Items from CPU class
         << debt
-        << slowCycles
+        << slowCycles;
 
-        // Items from Moira class
-        << clock
-        << reg.pc
-        << reg.pc0
-        << reg.sr.t1
-        << reg.sr.t0
-        << reg.sr.s
-        << reg.sr.m
-        << reg.sr.x
-        << reg.sr.n
-        << reg.sr.z
-        << reg.sr.v
-        << reg.sr.c
-        << reg.sr.ipl
-        << reg.r
-        << reg.usp
-        << reg.isp
-        << reg.msp
-        << reg.ipl
-        << reg.vbr
-        << reg.sfc
-        << reg.dfc
-        << reg.cacr
-        << reg.caar
-
-        << queue.irc
-        << queue.ird
-        << budget.cp
-        << budget.accumulated
-        << budget.stalled
-
-        << irqMode
-        << ipl
-        << fcl
-        << fcSource
-        << exception
-        << loopModeDelay
-        << readBuffer
-        << writeBuffer
-        << flags;
-
-        // Instruction cache
-        worker << iCache.latch.addr << iCache.latch.data;
-        for (isize i = 0; i < 64; ++i) {
-
-            worker << iCache.cache[i].data;
-            worker << iCache.cache[i].tag;
-            worker << iCache.cache[i].valid;
-        }
-        
-        if (isResetter(worker)) return;
+        // Restore the power-up state of the Moira core. This has to happen here and
+        // not in _didReset(), because other components (e.g., Paula) expect a clean
+        // CPU state (e.g., IPL == 0) in their own _didReset() functions.
+        if (isResetter(worker)) { Moira::clearState(); return; }
 
         worker
 
         // Persistent items
         << config.revision
+        << config.copro
         << config.dasmRevision
         << config.overclocking
         << config.regResetVal
         << config.startDelay;
+
+        // Configuration and state of the Moira core
+        try {
+
+            Moira::serialize(worker);
+
+        } catch (const moira::SnapshotError &) {
+
+            throw MediaError(MediaError::SNAP_CORRUPTED);
+        }
 
     } SERIALIZERS(serialize);
 
@@ -243,6 +160,7 @@ public:
 
     const Descriptions &getDescriptions() const override { return descriptions; }
     
+
 
     //
     // Analyzing
@@ -319,11 +237,6 @@ public:
     string disass(const string &fmt, u32 addr, isize *len = nullptr) const;
     string disassRecorded(const string &fmt, isize nr, isize *len = nullptr) const;
 
-private:
-
-    string disass(const string &fmt, u32 addr, const moira::Registers &regs, isize *len) const;
-
-public:
 
     // Dumps a portion of the log buffer
     void dumpLogBuffer(std::ostream &os, isize count) const;

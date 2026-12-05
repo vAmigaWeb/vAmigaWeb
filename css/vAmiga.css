@@ -1005,11 +1005,6 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
-#choose_OPT_CPU_REVISION a:last-child {
-    font-size: x-small;
-    font-style: italic;
-    padding: 7px;
-}
 
 [ntsc="true"] #MOS8371, 
 [ntsc="true"] #MOS8367,
@@ -1295,6 +1290,12 @@ body.retro-shell-open #button_show_menu { z-index: 41; }
   overflow: hidden;
 }
 .memview_ov_block:last-child { border-bottom: none; }
+.memview_ov_bus {
+  background-color: #606060;
+  border-radius: 50px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
 .memview_ov_label {
   padding: 1px 6px;
   font-size: 0.72rem;
@@ -1556,7 +1557,7 @@ body.retro-shell-open #button_show_menu { z-index: 41; }
   padding: 1px 4px;
 }
 #memview_start {
-  width: 7.2ch;
+  width: 9.2ch;
 }
 #memview_width {
   width: 5ch;

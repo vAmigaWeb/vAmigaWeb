@@ -87,7 +87,7 @@ Defaults::fallbacks()
     registerDefault(Opt::MON_FLICKER_FIXER,         false);
     registerDefault(Opt::MON_FLICKER_JITTER,        250);
 
-    registerDefault(Opt::XRAY_MODE,                 (i64)XRayMode::XRAY_NONE);
+    registerDefault(Opt::XRAY_MODE,                 (i64)XRayMode::NONE);
     registerDefault(Opt::XRAY_OVERLAY,              false);
     registerDefault(Opt::XRAY_OVERLAY_STYLE,        (i64)DmaDisplayMode::FG_LAYER);
     registerDefault(Opt::XRAY_OVERLAY_OPACITY,      50);
@@ -123,34 +123,37 @@ Defaults::fallbacks()
 
     registerDefault(Opt::VID_WHITE_NOISE,           true);
 
-    registerDefault(Opt::CPU_REVISION,              (i64)CPURev::CPU_68000);
-    registerDefault(Opt::CPU_DASM_REVISION,         (i64)CPURev::CPU_68000);
+    registerDefault(Opt::CPU_REVISION,              (i64)CPURev::M68000);
+    registerDefault(Opt::CPU_COPROCESSOR,           (i64)Copro::NONE);
+    registerDefault(Opt::CPU_DASM_REVISION,         (i64)CPURev::M68000);
     registerDefault(Opt::CPU_DASM_SYNTAX,           (i64)DasmSyntax::MOIRA);
     registerDefault(Opt::CPU_DASM_NUMBERS,          (i64)DasmNumbers::HEX);
     registerDefault(Opt::CPU_OVERCLOCKING,          0);
     registerDefault(Opt::CPU_RESET_VAL,             0);
     registerDefault(Opt::CPU_START_DELAY,           30);
-
+    
     registerDefault(Opt::RTC_MODEL,                 (i64)RTCRevision::OKI);
 
-    registerDefault(Opt::MEM_BUS_WIDTH,             16);
+    registerDefault(Opt::MOBO_MODEL,                (i64)MotherboardModel::A2000B);
+
     registerDefault(Opt::MEM_CHIP_RAM,              512);
     registerDefault(Opt::MEM_SLOW_RAM,              512);
     registerDefault(Opt::MEM_FAST_RAM,              0);
+    registerDefault(Opt::MEM_MOBO_RAM,              0);
+    registerDefault(Opt::MEM_Z3_RAM,                0);
     registerDefault(Opt::MEM_EXT_START,             0xE0);
     registerDefault(Opt::MEM_SLOW_RAM_DELAY,        true);
     registerDefault(Opt::MEM_SLOW_RAM_MIRROR,       true);
-    registerDefault(Opt::MEM_BANKMAP,               (i64)BankMap::A500);
-    registerDefault(Opt::MEM_UNMAPPING_TYPE,        (i64)RamInitPattern::ALL_ZEROES);
-    registerDefault(Opt::MEM_RAM_INIT_PATTERN,      (i64)UnmappedMemory::FLOATING);
+    registerDefault(Opt::MEM_UNMAPPING_TYPE,        (i64)UnmappedMemory::FLOATING);
+    registerDefault(Opt::MEM_RAM_INIT_PATTERN,      (i64)RamInitPattern::ALL_ZEROES);
     registerDefault(Opt::MEM_SAVE_ROMS,             true);
 
     registerDefault(Opt::DC_SPEED,                  1);
     registerDefault(Opt::DC_LOCK_DSKSYNC,           false);
     registerDefault(Opt::DC_AUTO_DSKSYNC,           false);
 
-    registerDefaults(Opt::DRIVE_CONNECT,             true,                   { 0 });
-    registerDefaults(Opt::DRIVE_CONNECT,             false,                  { 1, 2, 3 });
+    registerDefaults(Opt::DRIVE_CONNECT,             true,                   { 0, 1 });
+    registerDefaults(Opt::DRIVE_CONNECT,             false,                  { 2, 3 });
     registerDefaults(Opt::DRIVE_TYPE,                (i64)FloppyDriveType::DD_35, { 0, 1, 2, 3 });
     registerDefaults(Opt::DRIVE_MECHANICS,           (i64)DriveMechanics::A1010, { 0, 1, 2, 3 });
     registerDefaults(Opt::DRIVE_RPM,                 300,                    { 0, 1, 2, 3 });
@@ -161,8 +164,7 @@ Defaults::fallbacks()
     registerDefaults(Opt::DRIVE_POLL_VOLUME,         0,                      { 0, 1, 2, 3 });
     registerDefaults(Opt::DRIVE_INSERT_VOLUME,       50,                     { 0, 1, 2, 3 });
     registerDefaults(Opt::DRIVE_EJECT_VOLUME,        50,                     { 0, 1, 2, 3 });
-    registerDefaults(Opt::HDC_CONNECT,               true,                   { 0 });
-    registerDefaults(Opt::HDC_CONNECT,               false,                  { 1, 2, 3 });
+    registerDefaults(Opt::HDC_CONNECT,               false,                  { 0, 1, 2, 3 });
     registerDefaults(Opt::HDC_MB_LIMIT,              16384,                  { 0, 1, 2, 3 });
     registerDefaults(Opt::HDR_TYPE,                  (i64)HardDriveType::GENERIC, { 0, 1, 2, 3 });
     registerDefaults(Opt::HDR_WRITE_THROUGH,         (i64)WriteThroughMode::NEVER, { 0, 1, 2, 3 });

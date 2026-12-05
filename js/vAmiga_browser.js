@@ -1,5 +1,5 @@
-const vAmigaWeb_version="5.0.0"; //minimum requirement for snapshot version to be compatible
-const compatible_snapshot_version_format=/^(5[.]0[.]0)$/g
+const vAmigaWeb_version="6.0.0"; //minimum requirement for snapshot version to be compatible
+const compatible_snapshot_version_format=/^(6[.]0[.]0)$/g
 const snapshot_preview_pixels_offset = 24;
 var current_browser_datasource='snapshots';
 var current_browser_command=null;

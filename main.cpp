@@ -869,7 +869,11 @@ class vAmigaWrapper {
 
     emu->defaults.setFallback(Opt::HDC_CONNECT, false, {0});
 
-//  wrapper->emu->defaults.setFallback(OPT_FILTER_TYPE, FILTER_NONE);
+    emu->defaults.setFallback(Opt::MON_GAMMA_IN, 430);
+    emu->set(Opt::MON_GAMMA_IN, 430); 
+
+
+    //  wrapper->emu->defaults.setFallback(OPT_FILTER_TYPE, FILTER_NONE);
 //  wrapper->emu->set(OPT_FILTER_TYPE, FILTER_NONE);
 
   // master Volumne
@@ -1171,6 +1175,45 @@ extern "C" u32 wasm_get_fast_base()
 {
   if(wrapper == NULL) return 0;
   return wrapper->emu->getMemory().fastRamBaseAddr();
+}
+
+extern "C" u32 wasm_get_access_mobo_size()
+{
+  if(wrapper == NULL) return 0;
+  return (u32)wrapper->emu->getMemory().moboRamSize();
+}
+
+extern "C" u32 wasm_get_access_z3_size()
+{
+  if(wrapper == NULL) return 0;
+  return (u32)wrapper->emu->getMemory().z3RamSize();
+}
+
+// start of the motherboard ram (top of $07xxxxxx) or 0 if not present
+extern "C" u32 wasm_get_mobo_base()
+{
+  if(wrapper == NULL) return 0;
+  auto &mem = wrapper->emu->getMemory();
+  if(mem.moboRamSize() == 0 || !mem.ramsey.isPresent()) return 0;
+  return 0x08000000 - (u32)mem.moboRamSize();
+}
+
+// autoconfig base of the zorro III ram or 0 if not (yet) mapped
+extern "C" u32 wasm_get_z3_base()
+{
+  if(wrapper == NULL) return 0;
+  auto &mem = wrapper->emu->getMemory();
+  auto &z3 = mem.z3RamExpansion;
+  if(mem.z3RamSize() == 0 || !z3.mappedInRam(z3.getBaseAddr())) return 0;
+  return z3.getBaseAddr();
+}
+
+// width of the data port in bits (8, 16, 32) the cpu sees at the given address,
+// i.e. the same DSACK answer Moira gets for each bus cycle
+extern "C" u32 wasm_get_port_width(u32 addr)
+{
+  if(wrapper == NULL) return 16;
+  return 8 * moira::portSize(wrapper->emu->getMemory().dsack(addr));
 }
 
 extern "C" u32 wasm_get_rom_size()
@@ -2477,6 +2520,34 @@ extern "C" const char* wasm_rom_info()
   return json_result.c_str();
 }
 
+extern "C" const char* wasm_rom_classify(u8 *blob, u32 len)
+{
+  constexpr u32 identifierOffset = 0x18;
+  constexpr u32 labelOffset = 0x1C;
+  constexpr u32 labelSize = 64;
+
+  const auto traits = Memory::getRomTraits(utl::Hashable::crc32(blob, len));
+  const auto released = RomDateToString(traits.released);
+  const char *title = traits.title;
+  const char *revision = traits.revision;
+
+  if (len >= labelOffset + labelSize &&
+      std::memcmp(blob + identifierOffset, "KSS!", 4) == 0 &&
+      std::memchr(blob + labelOffset, '\0', labelSize)) {
+    title = "KickSlopStart";
+    revision = reinterpret_cast<const char *>(blob + labelOffset);
+  }
+
+  json_result = "{\"title\":";
+  append_json_string(json_result, title);
+  json_result += ",\"version\":";
+  append_json_string(json_result, revision);
+  json_result += ",\"released\":";
+  append_json_string(json_result, released.c_str());
+  json_result += "}";
+  return json_result.c_str();
+}
+
 extern "C" const char* wasm_get_core_version()
 {
   json_result = wrapper->emu->version();
@@ -2592,7 +2663,7 @@ extern "C" const char* wasm_configure_key(char* option, char* _value)
       throw std::invalid_argument("Debug channel must be in the range 0...7");
     }
 
-    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_DMA);
+    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::DMA);
     wrapper->emu->set(Opt::XRAY_OVERLAY, true);
     wrapper->emu->set(
       static_cast<Opt>(static_cast<long>(Opt::XRAY_DMA_CHANNEL0) + channel),
@@ -2673,9 +2744,11 @@ extern "C" const char* wasm_configure(char* option, char* _value)
                     strcmp(option,"CHIP_RAM") == 0 ||
                     strcmp(option,"SLOW_RAM") == 0 ||
                     strcmp(option,"FAST_RAM") == 0 ||
-                    strcmp(option,"MEM_BUS_WIDTH") == 0 ||
-                    strcmp(option,"MEM_BANKMAP") == 0 ||
-                    strcmp(option,"CPU_REVISION") == 0;
+                    strcmp(option,"MOBO_RAM") == 0 ||
+                    strcmp(option,"Z3_RAM") == 0 ||
+                    strcmp(option,"MOBO_MODEL") == 0 ||
+                    strcmp(option,"CPU_REVISION") == 0 ||
+                    strcmp(option,"CPU_COPROCESSOR") == 0;
  
   if(was_powered_on && must_be_off)
   {
@@ -2688,7 +2761,9 @@ extern "C" const char* wasm_configure(char* option, char* _value)
           long chip = (strcmp(option,"CHIP_RAM") == 0) ? (long)util::parseNum(value) : (long)wrapper->emu->get(Opt::MEM_CHIP_RAM);
           long slow = (strcmp(option,"SLOW_RAM") == 0) ? (long)util::parseNum(value) : (long)wrapper->emu->get(Opt::MEM_SLOW_RAM);
           long fast = (strcmp(option,"FAST_RAM") == 0) ? (long)util::parseNum(value) : (long)wrapper->emu->get(Opt::MEM_FAST_RAM);
-          if (chip + slow + fast < 1024) {
+          long mobo = (strcmp(option,"MOBO_RAM") == 0) ? (long)util::parseNum(value) : (long)wrapper->emu->get(Opt::MEM_MOBO_RAM);
+          long z3 = (strcmp(option,"Z3_RAM") == 0) ? (long)util::parseNum(value) : (long)wrapper->emu->get(Opt::MEM_Z3_RAM);
+          if (chip + slow + fast + mobo + z3 < 1024) {
               sprintf(config_result, "The Aros Kickstart requires at least 1 MB of memory.");
               return config_result;
           }
@@ -2705,9 +2780,9 @@ extern "C" const char* wasm_configure(char* option, char* _value)
     {
       wrapper->emu->set(Opt::DENISE_REVISION, util::parseEnum <DeniseRevEnum>(value));
     }
-    else if(strcmp(option,"MEM_BANKMAP") == 0)
+    else if(strcmp(option,"MOBO_MODEL") == 0)
     {
-      wrapper->emu->set(Opt::MEM_BANKMAP, util::parseEnum<BankMapEnum>(value));
+      wrapper->emu->set(Opt::MOBO_MODEL, util::parseEnum<MotherboardModelEnum>(value));
     }
     else if( strcmp(option,"WARP_MODE") == 0)
     {
@@ -2735,9 +2810,11 @@ extern "C" const char* wasm_configure(char* option, char* _value)
               strcmp(option,"CHIP_RAM") == 0  ||
               strcmp(option,"SLOW_RAM") == 0  ||
               strcmp(option,"FAST_RAM") == 0  ||
-              strcmp(option,"MEM_BUS_WIDTH") == 0 ||
+              strcmp(option,"MOBO_RAM") == 0  ||
+              strcmp(option,"Z3_RAM") == 0  ||
               strcmp(option,"CPU_OVERCLOCKING") == 0 ||
-              strcmp(option,"CPU_REVISION") == 0
+              strcmp(option,"CPU_REVISION") == 0 ||
+              strcmp(option,"CPU_COPROCESSOR") == 0
     )
     {
       if(strcmp(option,"BLITTER_ACCURACY") == 0)
@@ -2756,6 +2833,8 @@ extern "C" const char* wasm_configure(char* option, char* _value)
       {//TODO kann nicht so bleiben
         wrapper->emu->set(Opt::CPU_OVERCLOCKING, util::parseNum(value));
       }
+      else if(strcmp(option,"CPU_COPROCESSOR") == 0)
+        wrapper->emu->set(Opt::CPU_COPROCESSOR, util::parseNum(value));
       else
         wrapper->emu->set(Opt(util::parseEnum <OptEnum>(std::string(option))), util::parseNum(value));
     }
@@ -2768,7 +2847,7 @@ extern "C" const char* wasm_configure(char* option, char* _value)
     {
       wrapper->emu->set(
         Opt::XRAY_MODE,
-        (i64)(util::parseBool(value) ? XRayMode::XRAY_DMA : XRayMode::XRAY_NONE));
+        (i64)(util::parseBool(value) ? XRayMode::DMA : XRayMode::NONE));
       wrapper->emu->set(Opt::XRAY_OVERLAY, util::parseBool(value));
     }
     else if(strcmp(option,"OPT_EMU_RUN_AHEAD") == 0)
@@ -2867,7 +2946,9 @@ extern "C" const char* wasm_configure_multi(char* _config)
       long chip = memValue("CHIP_RAM", (long)wrapper->emu->get(Opt::MEM_CHIP_RAM));
       long slow = memValue("SLOW_RAM", (long)wrapper->emu->get(Opt::MEM_SLOW_RAM));
       long fast = memValue("FAST_RAM", (long)wrapper->emu->get(Opt::MEM_FAST_RAM));
-      if (chip + slow + fast < 1024) {
+      long mobo = memValue("MOBO_RAM", (long)wrapper->emu->get(Opt::MEM_MOBO_RAM));
+      long z3 = memValue("Z3_RAM", (long)wrapper->emu->get(Opt::MEM_Z3_RAM));
+      if (chip + slow + fast + mobo + z3 < 1024) {
           sprintf(config_result, "The Aros Kickstart requires at least 1 MB of memory.");
           return config_result;
       }
@@ -2891,18 +2972,22 @@ extern "C" const char* wasm_configure_multi(char* _config)
         wrapper->emu->set(Opt::AGNUS_REVISION, util::parseEnum <AgnusRevisionEnum>(value));
       else if( strcmp(option.c_str(),"DENISE_REVISION") == 0)
         wrapper->emu->set(Opt::DENISE_REVISION, util::parseEnum <DeniseRevEnum>(value));
+      else if( strcmp(option.c_str(),"CIA_REVISION") == 0)
+        wrapper->emu->set(Opt::CIA_REVISION, util::parseEnum <CIARevEnum>(value));
       else if( strcmp(option.c_str(),"CHIP_RAM") == 0  ||
                strcmp(option.c_str(),"SLOW_RAM") == 0  ||
-               strcmp(option.c_str(),"FAST_RAM") == 0)
+               strcmp(option.c_str(),"FAST_RAM") == 0  ||
+               strcmp(option.c_str(),"MOBO_RAM") == 0  ||
+               strcmp(option.c_str(),"Z3_RAM") == 0)
         wrapper->emu->set(Opt(util::parseEnum <OptEnum>(option)), util::parseNum(value));
       else if( strcmp(option.c_str(),"CPU_REVISION") == 0)
         wrapper->emu->set(Opt::CPU_REVISION, util::parseNum(value));
       else if( strcmp(option.c_str(),"CPU_OVERCLOCKING") == 0)
         wrapper->emu->set(Opt::CPU_OVERCLOCKING, util::parseNum(value));
-      else if( strcmp(option.c_str(),"MEM_BUS_WIDTH") == 0)
-        wrapper->emu->set(Opt::MEM_BUS_WIDTH, util::parseNum(value));
-      else if( strcmp(option.c_str(),"MEM_BANKMAP") == 0)
-        wrapper->emu->set(Opt::MEM_BANKMAP, util::parseEnum<BankMapEnum>(value));
+      else if( strcmp(option.c_str(),"CPU_COPROCESSOR") == 0)
+        wrapper->emu->set(Opt::CPU_COPROCESSOR, util::parseNum(value));
+      else if( strcmp(option.c_str(),"MOBO_MODEL") == 0)
+        wrapper->emu->set(Opt::MOBO_MODEL, util::parseEnum<MotherboardModelEnum>(value));
       else
       {
         printf("wasm_configure_multi unknown key: %s\n", option.c_str());
@@ -3072,7 +3157,7 @@ extern "C" char* wasm_save_workspace(char* path)
 
   try{
     auto xray_mode = wrapper->emu->get(Opt::XRAY_MODE);
-    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::XRAY_NONE);
+    wrapper->emu->set(Opt::XRAY_MODE, (i64)XRayMode::NONE);
     wrapper->emu->getEmulator().update();
 
     wrapper->emu->amiga.saveWorkspace(path);

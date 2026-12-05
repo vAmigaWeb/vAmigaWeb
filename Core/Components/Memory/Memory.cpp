@@ -19,6 +19,7 @@
 #include "MsgQueue.h"
 #include "Paula.h"
 #include "RomFile.h"
+#include "Motherboard.h"
 #include "RTC.h"
 #include "RamExpansion.h"
 #include "ZorroManager.h"
@@ -78,6 +79,10 @@ Memory::_dump(Category category, std::ostream &os) const
         os << hex(Hashable::crc32(slow, config.slowSize)) << " (CRC32)  " << std::endl;
         os << tab("Fast Ram");
         os << hex(Hashable::crc32(fast, config.fastSize)) << " (CRC32)  " << std::endl;
+        os << tab("Motherboard Ram");
+        os << hex(Hashable::crc32(mobo, config.moboSize)) << " (CRC32)  " << std::endl;
+        os << tab("Zorro III Ram");
+        os << hex(Hashable::crc32(z3, config.z3Size)) << " (CRC32)  " << std::endl;
 
         os << std::endl;
         os << tab("Data bus");
@@ -136,14 +141,14 @@ Memory::getOption(Opt option) const
 {
     switch (option) {
             
-        case Opt::MEM_BUS_WIDTH:         return config.busWidth;
         case Opt::MEM_CHIP_RAM:          return config.chipSize / KB(1);
         case Opt::MEM_SLOW_RAM:          return config.slowSize / KB(1);
         case Opt::MEM_FAST_RAM:          return config.fastSize / KB(1);
+        case Opt::MEM_MOBO_RAM:          return config.moboSize / KB(1);
+        case Opt::MEM_Z3_RAM:            return config.z3Size / KB(1);
         case Opt::MEM_EXT_START:         return config.extStart;
         case Opt::MEM_SLOW_RAM_DELAY:    return config.slowRamDelay;
         case Opt::MEM_SLOW_RAM_MIRROR:   return config.slowRamMirror;
-        case Opt::MEM_BANKMAP:           return (i64)config.bankMap;
         case Opt::MEM_UNMAPPING_TYPE:    return (i64)config.unmappingType;
         case Opt::MEM_RAM_INIT_PATTERN:  return (i64)config.ramInitPattern;
         case Opt::MEM_SAVE_ROMS:         return config.saveRoms;
@@ -158,13 +163,6 @@ Memory::checkOption(Opt opt, i64 value)
 {
     switch (opt) {
 
-        case Opt::MEM_BUS_WIDTH:
-
-            if (value != 16 && value != 32) {
-                throw CoreError(CoreError::OPT_INV_ARG, "16 or 32");
-            }
-            return;
-            
         case Opt::MEM_CHIP_RAM:
 
             if (!isPoweredOff()) {
@@ -195,6 +193,27 @@ Memory::checkOption(Opt opt, i64 value)
             }
             return;
 
+        case Opt::MEM_MOBO_RAM:
+
+            if (!isPoweredOff()) {
+                throw CoreError(CoreError::OPT_LOCKED);
+            }
+            if (value % 1024 != 0 || value < 0 || value > 16384) {
+                throw CoreError(CoreError::OPT_INV_ARG, "0, 1024, 2048, ..., 16384");
+            }
+            return;
+
+        case Opt::MEM_Z3_RAM:
+
+            if (!isPoweredOff()) {
+                throw CoreError(CoreError::OPT_LOCKED);
+            }
+            if (value != 0 && value != 16384 && value != 32768 && value != 65536 &&
+                value != 131072 && value != 262144) {
+                throw CoreError(CoreError::OPT_INV_ARG, "0, 16384, 32768, 65536, 131072, 262144");
+            }
+            return;
+
         case Opt::MEM_EXT_START:
 
             if (!isPoweredOff()) {
@@ -208,13 +227,6 @@ Memory::checkOption(Opt opt, i64 value)
         case Opt::MEM_SLOW_RAM_DELAY:
         case Opt::MEM_SLOW_RAM_MIRROR:
 
-            return;
-
-        case Opt::MEM_BANKMAP:
-
-            if (!BankMapEnum::isValid(value)) {
-                throw CoreError(CoreError::OPT_INV_ARG, BankMapEnum::keyList());
-            }
             return;
 
         case Opt::MEM_UNMAPPING_TYPE:
@@ -246,11 +258,6 @@ Memory::setOption(Opt option, i64 value)
 {
     switch (option) {
 
-        case Opt::MEM_BUS_WIDTH:
-
-            config.busWidth = (u8)value;
-            return;
-
         case Opt::MEM_CHIP_RAM:
 
             mem.allocChip((i32)KB(value));
@@ -264,6 +271,16 @@ Memory::setOption(Opt option, i64 value)
         case Opt::MEM_FAST_RAM:
 
             mem.allocFast((i32)KB(value));
+            return;
+
+        case Opt::MEM_MOBO_RAM:
+
+            mem.allocMobo((i32)KB(value));
+            return;
+
+        case Opt::MEM_Z3_RAM:
+
+            mem.allocZ3((i32)KB(value));
             return;
             
         case Opt::MEM_EXT_START:
@@ -281,12 +298,6 @@ Memory::setOption(Opt option, i64 value)
         case Opt::MEM_SLOW_RAM_MIRROR:
 
             config.slowRamMirror = value;
-            return;
-
-        case Opt::MEM_BANKMAP:
-
-            config.bankMap = (BankMap)value;
-            updateMemSrcTables();
             return;
 
         case Opt::MEM_UNMAPPING_TYPE:
@@ -354,6 +365,12 @@ Memory::operator << (SerChecker &worker)
     if (config.fastSize) {
         for (isize i = 0; i < config.fastSize; i++) worker << fast[i];
     }
+    if (config.moboSize) {
+        for (isize i = 0; i < config.moboSize; i++) worker << mobo[i];
+    }
+    if (config.z3Size) {
+        for (isize i = 0; i < config.z3Size; i++) worker << z3[i];
+    }
     if (config.saveRoms) {
 
         if (romAllocator.size) {
@@ -378,6 +395,8 @@ Memory::operator << (SerCounter &worker)
     i32 chipSize = config.chipSize;
     i32 slowSize = config.slowSize;
     i32 fastSize = config.fastSize;
+    i32 moboSize = config.moboSize;
+    i32 z3Size = config.z3Size;
 
     serialize(worker);
 
@@ -387,7 +406,9 @@ Memory::operator << (SerCounter &worker)
     << extSize
     << chipSize
     << slowSize
-    << fastSize;
+    << fastSize
+    << moboSize
+    << z3Size;
 
     worker.count += romSize;
     worker.count += womSize;
@@ -395,12 +416,14 @@ Memory::operator << (SerCounter &worker)
     worker.count += chipSize;
     worker.count += slowSize;
     worker.count += fastSize;
+    worker.count += moboSize;
+    worker.count += z3Size;
 }
 
 void
 Memory::operator << (SerReader &worker)
 {
-    i32 romSize, womSize, extSize, chipSize, slowSize, fastSize;
+    i32 romSize, womSize, extSize, chipSize, slowSize, fastSize, moboSize, z3Size;
 
     serialize(worker);
     
@@ -411,7 +434,9 @@ Memory::operator << (SerReader &worker)
     << extSize
     << chipSize
     << slowSize
-    << fastSize;
+    << fastSize
+    << moboSize
+    << z3Size;
 
     // Check the integrity of the new values before allocating memory
     if (romSize > KB(512)) throw MediaError(MediaError::SNAP_CORRUPTED);
@@ -420,6 +445,8 @@ Memory::operator << (SerReader &worker)
     if (chipSize > MB(2)) throw MediaError(MediaError::SNAP_CORRUPTED);
     if (slowSize > KB(1792)) throw MediaError(MediaError::SNAP_CORRUPTED);
     if (fastSize > MB(8)) throw MediaError(MediaError::SNAP_CORRUPTED);
+    if (moboSize > MB(16)) throw MediaError(MediaError::SNAP_CORRUPTED);
+    if (z3Size > MB(256)) throw MediaError(MediaError::SNAP_CORRUPTED);
 
     // Allocate ROM space
     if (config.saveRoms) {
@@ -433,6 +460,8 @@ Memory::operator << (SerReader &worker)
     allocChip(chipSize, false);
     allocSlow(slowSize, false);
     allocFast(fastSize, false);
+    allocMobo(moboSize, false);
+    allocZ3(z3Size, false);
 
     // Load memory contents
     worker.copy(rom, romSize);
@@ -444,6 +473,8 @@ Memory::operator << (SerReader &worker)
     worker.copy(chip, chipSize);
     worker.copy(slow, slowSize);
     worker.copy(fast, fastSize);
+    worker.copy(mobo, moboSize);
+    worker.copy(z3, z3Size);
 }
 
 void
@@ -458,6 +489,8 @@ Memory::operator << (SerWriter &worker)
     i32 chipSize = config.chipSize;
     i32 slowSize = config.slowSize;
     i32 fastSize = config.fastSize;
+    i32 moboSize = config.moboSize;
+    i32 z3Size = config.z3Size;
 
     // Save memory size information
     worker
@@ -466,7 +499,9 @@ Memory::operator << (SerWriter &worker)
     << extSize
     << chipSize
     << slowSize
-    << fastSize;
+    << fastSize
+    << moboSize
+    << z3Size;
 
     // Save memory contents
     worker.copy(rom, romSize);
@@ -475,6 +510,8 @@ Memory::operator << (SerWriter &worker)
     worker.copy(chip, chipSize);
     worker.copy(slow, slowSize);
     worker.copy(fast, fastSize);
+    worker.copy(mobo, moboSize);
+    worker.copy(z3, z3Size);
 }
 
 MemInfo
@@ -627,9 +664,23 @@ Memory::shadowOffset(u32 addr) const
         }
     }
 
+    if (config.moboSize > 0 &&
+        addr >= MOBO_RAM_STRT && addr < MOBO_RAM_END &&
+        ramsey.isPresent()) {
+        return (isize)config.chipSize + (isize)config.slowSize +
+               (isize)config.fastSize + (isize)(addr - MOBO_RAM_STRT);
+    }
+
+    if (config.z3Size > 0 && z3RamExpansion.mappedInRam(addr)) {
+        return (isize)config.chipSize + (isize)config.slowSize +
+               (isize)config.fastSize + (isize)config.moboSize +
+               (isize)(addr - Z3_RAM_STRT);
+    }
+
     if (config.romSize > 0 && addr >= 0xF80000) {
         return (isize)config.chipSize + (isize)config.slowSize +
-               (isize)config.fastSize + (isize)(addr & romMask);
+               (isize)config.fastSize + (isize)config.moboSize +
+               (isize)config.z3Size + (isize)(addr & romMask);
     }
 
     return -1;
@@ -677,6 +728,22 @@ Memory::getWriteOwner(u32 addr) const
     isize off = shadowOffset(addr);
     return off >= 0 && (size_t)off < writeOwner.size()
         ? writeOwner[(size_t)off] : WRITE_OWNER_NONE;
+}
+
+void
+Memory::allocMobo(i32 bytes, bool update)
+{
+    config.moboSize = bytes;
+    alloc(moboAllocator, bytes, update);
+    if (writeOwnerEnabled) resetWriteOwner();
+}
+
+void
+Memory::allocZ3(i32 bytes, bool update)
+{
+    config.z3Size = bytes;
+    alloc(z3Allocator, bytes, update);
+    if (writeOwnerEnabled) resetWriteOwner();
 }
 
 void
@@ -736,6 +803,8 @@ Memory::fillRamWithInitPattern()
             if (chip) std::memset(chip, 0x00, config.chipSize);
             if (slow) std::memset(slow, 0x00, config.slowSize);
             if (fast) std::memset(fast, 0x00, config.fastSize);
+            if (mobo) std::memset(mobo, 0x00, config.moboSize);
+            if (z3) std::memset(z3, 0x00, config.z3Size);
             break;
             
         case RamInitPattern::ALL_ONES:
@@ -743,6 +812,8 @@ Memory::fillRamWithInitPattern()
             if (chip) std::memset(chip, 0xFF, config.chipSize);
             if (slow) std::memset(slow, 0xFF, config.slowSize);
             if (fast) std::memset(fast, 0xFF, config.fastSize);
+            if (mobo) std::memset(mobo, 0xFF, config.moboSize);
+            if (z3) std::memset(z3, 0xFF, config.z3Size);
             break;
             
         case RamInitPattern::RANDOMIZED:
@@ -751,6 +822,8 @@ Memory::fillRamWithInitPattern()
             if (chip) for (isize i = 0; i < config.chipSize; i++) chip[i] = (u8)rand();
             if (slow) for (isize i = 0; i < config.slowSize; i++) slow[i] = (u8)rand();
             if (fast) for (isize i = 0; i < config.fastSize; i++) fast[i] = (u8)rand();
+            if (mobo) for (isize i = 0; i < config.moboSize; i++) mobo[i] = (u8)rand();
+            if (z3) for (isize i = 0; i < config.z3Size; i++) z3[i] = (u8)rand();
             break;
 
         default:
@@ -1001,7 +1074,26 @@ Memory::isRelocated()
 template <> MemSrc
 Memory::getMemSrc <Accessor::CPU> (u32 addr)
 {
-    return cpuMemSrc[(addr >> 16) & 0xFF];
+    if (unlikely(addr >> 24)) return getHiMemSrc(addr);
+    return cpuMemSrc[addr >> 16];
+}
+
+MemSrc
+Memory::getHiMemSrc(u32 addr) const
+{
+    assert(addr >> 24);
+
+    // Motherboard RAM (managed by Ramsey)
+    if (addr < MOBO_RAM_END && addr >= MOBO_RAM_STRT && ramsey.isPresent()) return MemSrc::MOBO;
+
+    // Zorro III boards (checking the RAM expansion first speeds up the common case)
+    if (z3RamExpansion.mappedInRam(addr)) return MemSrc::ZOR3;
+    if (zorro.zorro3Device(addr)) return MemSrc::ZOR3;
+
+    // Zorro III auto config space (unused, see ZorroManager)
+    if (addr >= 0xFF000000 && addr <= 0xFF00FFFF) return MemSrc::ZOR3_AUTOCONF;
+
+    return MemSrc::NONE;
 }
 
 template <> MemSrc
@@ -1032,7 +1124,8 @@ Memory::updateCpuMemSrcTable()
     isize slowRamPages = config.slowSize / 0x10000;
     
     bool ovl = ciaa.getPA() & 1;
-    bool old = config.bankMap == BankMap::A1000 || config.bankMap == BankMap::A2000A;
+    auto board = motherboard.getModel();
+    bool old = board == MotherboardModel::A1000 || board == MotherboardModel::A2000A;
 
     // Start from scratch
     for (isize i = 0x00; i <= 0xFF; i++) {
@@ -1068,15 +1161,24 @@ Memory::updateCpuMemSrcTable()
     // Real-time clock (newer Amigas)
     cpuMemSrc[0xDC] = old ? MemSrc::CUSTOM : MemSrc::RTC;
     
-    // Reserved
-    cpuMemSrc[0xDD] = MemSrc::NONE;
+    // Reserved, SCSI controller, or IDE controller
+    cpuMemSrc[0xDD] =
+    sdmac.isPresent() ? MemSrc::SDMAC :
+    ide.isPresent() ? MemSrc::IDE : MemSrc::NONE;
 
-    // Custom chip set
-    cpuMemSrc[0xDE] = config.bankMap == BankMap::A1200 ? MemSrc::NONE : MemSrc::CUSTOM;
+    // Gayle registers (IDE and card slot)
+    if (gayle.isPresent()) cpuMemSrc[0xDA] = MemSrc::GAYLE;
+
+    // Custom chip set or motherboard registers (Fat Gary, Ramsey, or Gayle)
+    if (motherboard.hasFatGary() || motherboard.hasRamsey() || motherboard.hasGayle()) {
+        cpuMemSrc[0xDE] = MemSrc::MOBO_REGS;
+    } else {
+        cpuMemSrc[0xDE] = board == MotherboardModel::A1200 ? MemSrc::NONE : MemSrc::CUSTOM;
+    }
     cpuMemSrc[0xDF] = MemSrc::CUSTOM;
     
     // Kickstart mirror, unmapped, or Extended Rom
-    if (config.bankMap != BankMap::A1000) {
+    if (board != MotherboardModel::A1000) {
         for (isize i = 0xE0; i <= 0xE7; i++) {
             cpuMemSrc[i] = mem_rom_mirror;
         }
@@ -1088,7 +1190,7 @@ Memory::updateCpuMemSrcTable()
     }
 
     // Auto-config (Zorro II)
-    cpuMemSrc[0xE8] = MemSrc::AUTOCONF;
+    cpuMemSrc[0xE8] = MemSrc::ZOR2_AUTOCONF;
     for (isize i = 0xE9; i <= 0xEF; i++) {
         assert(cpuMemSrc[i] == MemSrc::NONE);
     }
@@ -1191,9 +1293,17 @@ Memory::inFastRam(u32 addr)
 }
 
 bool
+Memory::inMoboRam(u32 addr)
+{
+    if (addr <= 0xFFFFFF) return false;
+
+    return getHiMemSrc(addr) == MemSrc::MOBO;
+}
+
+bool
 Memory::inRam(u32 addr)
 {
-    return inChipRam(addr) || inSlowRam(addr) || inFastRam(addr);
+    return inChipRam(addr) || inSlowRam(addr) || inFastRam(addr) || inMoboRam(addr);
 }
 
 bool
@@ -1387,6 +1497,89 @@ Memory::spypeek16 <Accessor::CPU, MemSrc::FAST> (u32 addr) const
 }
 
 template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::MOBO> (u32 addr)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastReads.raw++;
+    return READ_MOBO_8(addr);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::MOBO> (u32 addr)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastReads.raw++;
+    return READ_MOBO_16(addr);
+}
+
+template<> u32
+Memory::peek32 <Accessor::CPU, MemSrc::MOBO> (u32 addr)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastReads.raw++;
+    return READ_MOBO_32(addr);
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::MOBO> (u32 addr) const
+{
+    return READ_MOBO_16(addr);
+}
+
+/* Zorro III space
+ *
+ * The Zorro III RAM expansion is accessed directly. All other Zorro III boards
+ * are accessed via the Zorro manager.
+ */
+
+template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::ZOR3> (u32 addr)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastReads.raw++;
+        return READ_Z3_8(addr);
+    }
+    dataBus = u16(zorro.peek8(addr));
+    return u8(dataBus);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::ZOR3> (u32 addr)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastReads.raw++;
+        return READ_Z3_16(addr);
+    }
+    dataBus = zorro.peek16(addr);
+    return dataBus;
+}
+
+template<> u32
+Memory::peek32 <Accessor::CPU, MemSrc::ZOR3> (u32 addr)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastReads.raw++;
+        return READ_Z3_32(addr);
+    }
+    auto result = zorro.peek32(addr);
+    dataBus = LO_WORD(result);
+    return result;
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::ZOR3> (u32 addr) const
+{
+    if (z3RamExpansion.mappedInRam(addr)) return READ_Z3_16(addr);
+    return zorro.spypeek16(addr);
+}
+
+template<> u8
 Memory::peek8 <Accessor::CPU, MemSrc::CIA> (u32 addr)
 {
     ASSERT_CIA_ADDR(addr);
@@ -1481,7 +1674,7 @@ Memory::spypeek16 <Accessor::CPU, MemSrc::CUSTOM> (u32 addr) const
 }
 
 template<> u8
-Memory::peek8 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr)
+Memory::peek8 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (u32 addr)
 {
     ASSERT_AUTO_ADDR(addr);
     
@@ -1499,7 +1692,7 @@ Memory::peek8 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr)
 }
 
 template<> u16
-Memory::peek16 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr)
+Memory::peek16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (u32 addr)
 {
     ASSERT_AUTO_ADDR(addr);
 
@@ -1511,7 +1704,7 @@ Memory::peek16 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr)
 }
 
 template<> u16
-Memory::spypeek16 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr) const
+Memory::spypeek16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (u32 addr) const
 {
     auto hi = zorro.spypeekACF(addr);
     auto lo = zorro.spypeekACF(addr + 1);
@@ -1520,23 +1713,103 @@ Memory::spypeek16 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr) const
 }
 
 template<> u8
-Memory::peek8 <Accessor::CPU, MemSrc::ZOR> (u32 addr)
+Memory::peek8 <Accessor::CPU, MemSrc::ZOR2> (u32 addr)
 {
     dataBus = u16(zorro.peek8(addr));
     return u8(dataBus);
 }
 
 template<> u16
-Memory::peek16 <Accessor::CPU, MemSrc::ZOR> (u32 addr)
+Memory::peek16 <Accessor::CPU, MemSrc::ZOR2> (u32 addr)
 {
     dataBus = u16(zorro.peek16(addr));
     return dataBus;
 }
 
 template<> u16
-Memory::spypeek16 <Accessor::CPU, MemSrc::ZOR> (u32 addr) const
+Memory::spypeek16 <Accessor::CPU, MemSrc::ZOR2> (u32 addr) const
 {
     return zorro.spypeek16(addr);
+}
+
+template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::MOBO_REGS> (u32 addr)
+{
+    dataBus = u16(motherboard.peek8(addr));
+    return u8(dataBus);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::MOBO_REGS> (u32 addr)
+{
+    dataBus = HI_LO(motherboard.peek8(addr), motherboard.peek8(addr + 1));
+    return dataBus;
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::MOBO_REGS> (u32 addr) const
+{
+    return HI_LO(motherboard.spypeek8(addr), motherboard.spypeek8(addr + 1));
+}
+
+template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::SDMAC> (u32 addr)
+{
+    dataBus = u16(sdmac.peek8(addr));
+    return u8(dataBus);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::SDMAC> (u32 addr)
+{
+    dataBus = sdmac.peek16(addr);
+    return dataBus;
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::SDMAC> (u32 addr) const
+{
+    return sdmac.spypeek16(addr);
+}
+
+template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::IDE> (u32 addr)
+{
+    dataBus = u16(ide.peek8(addr));
+    return u8(dataBus);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::IDE> (u32 addr)
+{
+    dataBus = ide.peek16(addr);
+    return dataBus;
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::IDE> (u32 addr) const
+{
+    return ide.spypeek16(addr);
+}
+
+template<> u8
+Memory::peek8 <Accessor::CPU, MemSrc::GAYLE> (u32 addr)
+{
+    dataBus = u16(gayle.peek8(addr));
+    return u8(dataBus);
+}
+
+template<> u16
+Memory::peek16 <Accessor::CPU, MemSrc::GAYLE> (u32 addr)
+{
+    dataBus = gayle.peek16(addr);
+    return dataBus;
+}
+
+template<> u16
+Memory::spypeek16 <Accessor::CPU, MemSrc::GAYLE> (u32 addr) const
+{
+    return gayle.spypeek16(addr);
 }
 
 template<> u8
@@ -1632,6 +1905,10 @@ Memory::spypeek16 <Accessor::CPU, MemSrc::EXT> (u32 addr) const
 template<> u8
 Memory::peek8 <Accessor::CPU> (u32 addr)
 {
+    if (unlikely(addr >> 24)) {
+        markCpuRead(addr, 1);
+        return peekHi8(addr);
+    }
     addr &= 0xFFFFFF;
     markCpuRead(addr, 1);
     
@@ -1647,12 +1924,16 @@ Memory::peek8 <Accessor::CPU> (u32 addr)
         case MemSrc::RTC:           return peek8 <Accessor::CPU, MemSrc::RTC>      (addr);
         case MemSrc::CUSTOM:        return peek8 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
         case MemSrc::CUSTOM_MIRROR: return peek8 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
-        case MemSrc::AUTOCONF:      return peek8 <Accessor::CPU, MemSrc::AUTOCONF> (addr);
-        case MemSrc::ZOR:           return peek8 <Accessor::CPU, MemSrc::ZOR>      (addr);
+        case MemSrc::ZOR2_AUTOCONF:      return peek8 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (addr);
+        case MemSrc::ZOR2:           return peek8 <Accessor::CPU, MemSrc::ZOR2>      (addr);
         case MemSrc::ROM:           return peek8 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::ROM_MIRROR:    return peek8 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::WOM:           return peek8 <Accessor::CPU, MemSrc::WOM>      (addr);
         case MemSrc::EXT:           return peek8 <Accessor::CPU, MemSrc::EXT>      (addr);
+        case MemSrc::MOBO_REGS:     return peek8 <Accessor::CPU, MemSrc::MOBO_REGS>(addr);
+        case MemSrc::SDMAC:         return peek8 <Accessor::CPU, MemSrc::SDMAC>    (addr);
+        case MemSrc::IDE:           return peek8 <Accessor::CPU, MemSrc::IDE>      (addr);
+        case MemSrc::GAYLE:         return peek8 <Accessor::CPU, MemSrc::GAYLE>    (addr);
 
         default:
             fatalError;
@@ -1662,6 +1943,10 @@ Memory::peek8 <Accessor::CPU> (u32 addr)
 template<> u16
 Memory::peek16 <Accessor::CPU> (u32 addr)
 {
+    if (unlikely(addr >> 24)) {
+        markCpuRead(addr, 2);
+        return peekHi16(addr);
+    }
     addr &= 0xFFFFFF;
     markCpuRead(addr, 2);
 
@@ -1677,12 +1962,16 @@ Memory::peek16 <Accessor::CPU> (u32 addr)
         case MemSrc::RTC:           return peek16 <Accessor::CPU, MemSrc::RTC>      (addr);
         case MemSrc::CUSTOM:        return peek16 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
         case MemSrc::CUSTOM_MIRROR: return peek16 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
-        case MemSrc::AUTOCONF:      return peek16 <Accessor::CPU, MemSrc::AUTOCONF> (addr);
-        case MemSrc::ZOR:           return peek16 <Accessor::CPU, MemSrc::ZOR>      (addr);
+        case MemSrc::ZOR2_AUTOCONF:      return peek16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (addr);
+        case MemSrc::ZOR2:           return peek16 <Accessor::CPU, MemSrc::ZOR2>      (addr);
         case MemSrc::ROM:           return peek16 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::ROM_MIRROR:    return peek16 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::WOM:           return peek16 <Accessor::CPU, MemSrc::WOM>      (addr);
         case MemSrc::EXT:           return peek16 <Accessor::CPU, MemSrc::EXT>      (addr);
+        case MemSrc::MOBO_REGS:     return peek16 <Accessor::CPU, MemSrc::MOBO_REGS>(addr);
+        case MemSrc::SDMAC:         return peek16 <Accessor::CPU, MemSrc::SDMAC>    (addr);
+        case MemSrc::IDE:           return peek16 <Accessor::CPU, MemSrc::IDE>      (addr);
+        case MemSrc::GAYLE:         return peek16 <Accessor::CPU, MemSrc::GAYLE>    (addr);
 
         default:
             fatalError;
@@ -1692,7 +1981,7 @@ Memory::peek16 <Accessor::CPU> (u32 addr)
 template<> u16
 Memory::spypeek16 <Accessor::CPU> (u32 addr) const
 {
-    addr &= 0xFFFFFF;
+    if (unlikely(addr >> 24)) return spypeekHi16(addr);
 
     switch (cpuMemSrc[addr >> 16]) {
             
@@ -1706,12 +1995,16 @@ Memory::spypeek16 <Accessor::CPU> (u32 addr) const
         case MemSrc::RTC:           return spypeek16 <Accessor::CPU, MemSrc::RTC>      (addr);
         case MemSrc::CUSTOM:        return spypeek16 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
         case MemSrc::CUSTOM_MIRROR: return spypeek16 <Accessor::CPU, MemSrc::CUSTOM>   (addr);
-        case MemSrc::AUTOCONF:      return spypeek16 <Accessor::CPU, MemSrc::AUTOCONF> (addr);
-        case MemSrc::ZOR:           return spypeek16 <Accessor::CPU, MemSrc::ZOR>      (addr);
+        case MemSrc::ZOR2_AUTOCONF:      return spypeek16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (addr);
+        case MemSrc::ZOR2:           return spypeek16 <Accessor::CPU, MemSrc::ZOR2>      (addr);
         case MemSrc::ROM:           return spypeek16 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::ROM_MIRROR:    return spypeek16 <Accessor::CPU, MemSrc::ROM>      (addr);
         case MemSrc::WOM:           return spypeek16 <Accessor::CPU, MemSrc::WOM>      (addr);
         case MemSrc::EXT:           return spypeek16 <Accessor::CPU, MemSrc::EXT>      (addr);
+        case MemSrc::MOBO_REGS:     return spypeek16 <Accessor::CPU, MemSrc::MOBO_REGS>(addr);
+        case MemSrc::SDMAC:         return spypeek16 <Accessor::CPU, MemSrc::SDMAC>    (addr);
+        case MemSrc::IDE:           return spypeek16 <Accessor::CPU, MemSrc::IDE>      (addr);
+        case MemSrc::GAYLE:         return spypeek16 <Accessor::CPU, MemSrc::GAYLE>    (addr);
 
         default:
             fatalError;
@@ -1835,9 +2128,20 @@ Memory::spypeek8 <Accessor::AGNUS> (u32 addr) const
 u8
 Memory::dsack(u32 addr) const
 {
-    if (config.busWidth == 32) {
+    // Beyond the 24-bit space, Motherboard RAM and Zorro III boards have a 32 bit port
+    if (unlikely(addr >> 24)) {
+        auto src = getHiMemSrc(addr);
+        return src == MemSrc::MOBO || src == MemSrc::ZOR3 ? moira::DSACK_32 : moira::DSACK_16;
+    }
+
+    // Only the A1200, the A3000, and the A4000 have a 32 bit data bus
+    auto board = motherboard.getModel();
+
+    if (board == MotherboardModel::A1200 ||
+        board == MotherboardModel::A3000 ||
+        board == MotherboardModel::A4000) {
         
-        switch (cpuMemSrc[(addr & 0xFFFFFF) >> 16]) {
+        switch (cpuMemSrc[addr >> 16]) {
                 
             case MemSrc::CHIP:
             case MemSrc::CHIP_MIRROR:
@@ -1856,9 +2160,47 @@ Memory::dsack(u32 addr) const
     return moira::DSACK_16;
 }
 
+bool
+Memory::ciin(u32 addr) const
+{
+    /* A 68030 caches every read cycle unless the system asserts CIIN. Amigas
+     * assert it for memory that DMA may change behind the CPU's back and for
+     * I/O registers. Only RAM that is private to the CPU and the ROMs remain
+     * cacheable. Without it, a data cache that is enabled without the MMU
+     * (e.g., on a 68EC030) would serve stale Chip RAM contents.
+     */
+    auto src = (addr >> 24) ? getHiMemSrc(addr) : cpuMemSrc[addr >> 16];
+
+    switch (src) {
+
+        case MemSrc::SLOW:
+        case MemSrc::SLOW_MIRROR:
+        case MemSrc::FAST:
+        case MemSrc::ROM:
+        case MemSrc::ROM_MIRROR:
+        case MemSrc::WOM:
+        case MemSrc::EXT:
+        case MemSrc::MOBO:
+
+            return false;
+
+        case MemSrc::ZOR3:
+
+            return !zorro.zorro3Device(addr)->cacheable();
+
+        default:
+
+            return true;
+    }
+}
+
 template<> u32
 Memory::peek32 <Accessor::CPU> (u32 addr)
 {
+    if (unlikely(addr >> 24)) {
+        markCpuRead(addr, 4);
+        return peekHi32(addr);
+    }
     addr &= 0xFFFFFF;
     markCpuRead(addr, 4);
 
@@ -1889,6 +2231,62 @@ Memory::peek32 <Accessor::CPU> (u32 addr)
     u32 hi = peek16 <Accessor::CPU> (addr);
     u32 lo = peek16 <Accessor::CPU> (addr + 2);
     return HI_W_LO_W(hi, lo);
+}
+
+u8
+Memory::peekHi8(u32 addr)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              return peek8 <Accessor::CPU, MemSrc::MOBO> (addr);
+        case MemSrc::ZOR3:              return peek8 <Accessor::CPU, MemSrc::ZOR3> (addr);
+
+        default:
+            return peek8 <Accessor::CPU, MemSrc::NONE> (addr);
+    }
+}
+
+u16
+Memory::peekHi16(u32 addr)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              return peek16 <Accessor::CPU, MemSrc::MOBO> (addr);
+        case MemSrc::ZOR3:              return peek16 <Accessor::CPU, MemSrc::ZOR3> (addr);
+
+        default:
+            return peek16 <Accessor::CPU, MemSrc::NONE> (addr);
+    }
+}
+
+u32
+Memory::peekHi32(u32 addr)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              return peek32 <Accessor::CPU, MemSrc::MOBO> (addr);
+        case MemSrc::ZOR3:              return peek32 <Accessor::CPU, MemSrc::ZOR3> (addr);
+
+        default:
+
+            // Everything else is a 16 bit port and takes two bus cycles
+            u32 hi = peekHi16(addr);
+            u32 lo = peek16 <Accessor::CPU> (addr + 2);
+            return HI_W_LO_W(hi, lo);
+    }
+}
+
+u16
+Memory::spypeekHi16(u32 addr) const
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              return spypeek16 <Accessor::CPU, MemSrc::MOBO> (addr);
+        case MemSrc::ZOR3:              return spypeek16 <Accessor::CPU, MemSrc::ZOR3> (addr);
+
+        default:
+            return spypeek16 <Accessor::CPU, MemSrc::NONE> (addr);
+    }
 }
 
 
@@ -2037,6 +2435,72 @@ Memory::poke32 <Accessor::CPU, MemSrc::FAST> (u32 addr, u32 value)
 }
 
 template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::MOBO> (u32 addr, u8 value)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastWrites.raw++;
+    WRITE_MOBO_8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::MOBO> (u32 addr, u16 value)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastWrites.raw++;
+    WRITE_MOBO_16(addr, value);
+}
+
+template <> void
+Memory::poke32 <Accessor::CPU, MemSrc::MOBO> (u32 addr, u32 value)
+{
+    ASSERT_MOBO_ADDR(addr);
+
+    metrics.value.fastWrites.raw++;
+    WRITE_MOBO_32(addr, value);
+}
+
+template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::ZOR3> (u32 addr, u8 value)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastWrites.raw++;
+        WRITE_Z3_8(addr, value);
+        return;
+    }
+    dataBus = value;
+    zorro.poke8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::ZOR3> (u32 addr, u16 value)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastWrites.raw++;
+        WRITE_Z3_16(addr, value);
+        return;
+    }
+    dataBus = value;
+    zorro.poke16(addr, value);
+}
+
+template <> void
+Memory::poke32 <Accessor::CPU, MemSrc::ZOR3> (u32 addr, u32 value)
+{
+    if (z3RamExpansion.mappedInRam(addr)) {
+
+        metrics.value.fastWrites.raw++;
+        WRITE_Z3_32(addr, value);
+        return;
+    }
+    dataBus = LO_WORD(value);
+    zorro.poke32(addr, value);
+}
+
+template <> void
 Memory::poke8 <Accessor::CPU, MemSrc::CIA> (u32 addr, u8 value)
 {
     ASSERT_CIA_ADDR(addr);
@@ -2117,7 +2581,7 @@ Memory::poke16 <Accessor::CPU, MemSrc::CUSTOM> (u32 addr, u16 value)
 }
 
 template <> void
-Memory::poke8 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr, u8 value)
+Memory::poke8 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (u32 addr, u8 value)
 {
     ASSERT_AUTO_ADDR(addr);
 
@@ -2126,27 +2590,83 @@ Memory::poke8 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr, u8 value)
 }
 
 template <> void
-Memory::poke16 <Accessor::CPU, MemSrc::AUTOCONF> (u32 addr, u16 value)
+Memory::poke16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (u32 addr, u16 value)
 {
     ASSERT_AUTO_ADDR(addr);
     
     dataBus = value;
-    zorro.pokeACF(addr, HI_BYTE(value));
-    zorro.pokeACF(addr + 1, LO_BYTE(value));
+    zorro.pokeACF16(addr, value);
 }
 
 template <> void
-Memory::poke8 <Accessor::CPU, MemSrc::ZOR> (u32 addr, u8 value)
+Memory::poke8 <Accessor::CPU, MemSrc::ZOR2> (u32 addr, u8 value)
 {
     dataBus = value;
     zorro.poke8(addr, value);
 }
 
 template <> void
-Memory::poke16 <Accessor::CPU, MemSrc::ZOR> (u32 addr, u16 value)
+Memory::poke16 <Accessor::CPU, MemSrc::ZOR2> (u32 addr, u16 value)
 {
     dataBus = value;
     zorro.poke16(addr, value);
+}
+
+template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::MOBO_REGS> (u32 addr, u8 value)
+{
+    dataBus = value;
+    motherboard.poke8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::MOBO_REGS> (u32 addr, u16 value)
+{
+    dataBus = value;
+    motherboard.poke8(addr, HI_BYTE(value));
+    motherboard.poke8(addr + 1, LO_BYTE(value));
+}
+
+template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::SDMAC> (u32 addr, u8 value)
+{
+    dataBus = value;
+    sdmac.poke8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::SDMAC> (u32 addr, u16 value)
+{
+    dataBus = value;
+    sdmac.poke16(addr, value);
+}
+
+template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::IDE> (u32 addr, u8 value)
+{
+    dataBus = value;
+    ide.poke8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::IDE> (u32 addr, u16 value)
+{
+    dataBus = value;
+    ide.poke16(addr, value);
+}
+
+template <> void
+Memory::poke8 <Accessor::CPU, MemSrc::GAYLE> (u32 addr, u8 value)
+{
+    dataBus = value;
+    gayle.poke8(addr, value);
+}
+
+template <> void
+Memory::poke16 <Accessor::CPU, MemSrc::GAYLE> (u32 addr, u16 value)
+{
+    dataBus = value;
+    gayle.poke16(addr, value);
 }
 
 template <> void
@@ -2218,6 +2738,11 @@ Memory::poke32 <Accessor::CPU, MemSrc::EXT> (u32 addr, u32 value)
 template<> void
 Memory::poke8 <Accessor::CPU> (u32 addr, u8 value)
 {
+    if (unlikely(addr >> 24)) {
+        markWriteOwner(addr, WRITE_OWNER_CPU, 1);
+        pokeHi8(addr, value);
+        return;
+    }
     addr &= 0xFFFFFF;
     markWriteOwner(addr, WRITE_OWNER_CPU, 1);
     
@@ -2233,12 +2758,16 @@ Memory::poke8 <Accessor::CPU> (u32 addr, u8 value)
         case MemSrc::RTC:           poke8 <Accessor::CPU, MemSrc::RTC>      (addr, value); return;
         case MemSrc::CUSTOM:        poke8 <Accessor::CPU, MemSrc::CUSTOM>   (addr, value); return;
         case MemSrc::CUSTOM_MIRROR: poke8 <Accessor::CPU, MemSrc::CUSTOM>   (addr, value); return;
-        case MemSrc::AUTOCONF:      poke8 <Accessor::CPU, MemSrc::AUTOCONF> (addr, value); return;
-        case MemSrc::ZOR:           poke8 <Accessor::CPU, MemSrc::ZOR>      (addr, value); return;
+        case MemSrc::ZOR2_AUTOCONF:      poke8 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (addr, value); return;
+        case MemSrc::ZOR2:           poke8 <Accessor::CPU, MemSrc::ZOR2>      (addr, value); return;
         case MemSrc::ROM:           poke8 <Accessor::CPU, MemSrc::ROM>      (addr, value); return;
         case MemSrc::ROM_MIRROR:    poke8 <Accessor::CPU, MemSrc::ROM>      (addr, value); return;
         case MemSrc::WOM:           poke8 <Accessor::CPU, MemSrc::WOM>      (addr, value); return;
         case MemSrc::EXT:           poke8 <Accessor::CPU, MemSrc::EXT>      (addr, value); return;
+        case MemSrc::MOBO_REGS:     poke8 <Accessor::CPU, MemSrc::MOBO_REGS>(addr, value); return;
+        case MemSrc::SDMAC:         poke8 <Accessor::CPU, MemSrc::SDMAC>    (addr, value); return;
+        case MemSrc::IDE:           poke8 <Accessor::CPU, MemSrc::IDE>      (addr, value); return;
+        case MemSrc::GAYLE:         poke8 <Accessor::CPU, MemSrc::GAYLE>    (addr, value); return;
 
         default:
             fatalError;
@@ -2248,6 +2777,11 @@ Memory::poke8 <Accessor::CPU> (u32 addr, u8 value)
 template<> void
 Memory::poke16 <Accessor::CPU> (u32 addr, u16 value)
 {
+    if (unlikely(addr >> 24)) {
+        markWriteOwner(addr, WRITE_OWNER_CPU, 2);
+        pokeHi16(addr, value);
+        return;
+    }
     addr &= 0xFFFFFF;
     markWriteOwner(addr, WRITE_OWNER_CPU, 2);
     
@@ -2263,12 +2797,16 @@ Memory::poke16 <Accessor::CPU> (u32 addr, u16 value)
         case MemSrc::RTC:           poke16 <Accessor::CPU, MemSrc::RTC>      (addr, value); return;
         case MemSrc::CUSTOM:        poke16 <Accessor::CPU, MemSrc::CUSTOM>   (addr, value); return;
         case MemSrc::CUSTOM_MIRROR: poke16 <Accessor::CPU, MemSrc::CUSTOM>   (addr, value); return;
-        case MemSrc::AUTOCONF:      poke16 <Accessor::CPU, MemSrc::AUTOCONF> (addr, value); return;
-        case MemSrc::ZOR:           poke16 <Accessor::CPU, MemSrc::ZOR>      (addr, value); return;
+        case MemSrc::ZOR2_AUTOCONF:      poke16 <Accessor::CPU, MemSrc::ZOR2_AUTOCONF> (addr, value); return;
+        case MemSrc::ZOR2:           poke16 <Accessor::CPU, MemSrc::ZOR2>      (addr, value); return;
         case MemSrc::ROM:           poke16 <Accessor::CPU, MemSrc::ROM>      (addr, value); return;
         case MemSrc::ROM_MIRROR:    poke16 <Accessor::CPU, MemSrc::ROM>      (addr, value); return;
         case MemSrc::WOM:           poke16 <Accessor::CPU, MemSrc::WOM>      (addr, value); return;
         case MemSrc::EXT:           poke16 <Accessor::CPU, MemSrc::EXT>      (addr, value); return;
+        case MemSrc::MOBO_REGS:     poke16 <Accessor::CPU, MemSrc::MOBO_REGS>(addr, value); return;
+        case MemSrc::SDMAC:         poke16 <Accessor::CPU, MemSrc::SDMAC>    (addr, value); return;
+        case MemSrc::IDE:           poke16 <Accessor::CPU, MemSrc::IDE>      (addr, value); return;
+        case MemSrc::GAYLE:         poke16 <Accessor::CPU, MemSrc::GAYLE>    (addr, value); return;
 
         default:
             fatalError;
@@ -2278,6 +2816,11 @@ Memory::poke16 <Accessor::CPU> (u32 addr, u16 value)
 template<> void
 Memory::poke32 <Accessor::CPU> (u32 addr, u32 value)
 {
+    if (unlikely(addr >> 24)) {
+        markWriteOwner(addr, WRITE_OWNER_CPU, 4);
+        pokeHi32(addr, value);
+        return;
+    }
     addr &= 0xFFFFFF;
     markWriteOwner(addr, WRITE_OWNER_CPU, 4);
 
@@ -2301,6 +2844,48 @@ Memory::poke32 <Accessor::CPU> (u32 addr, u32 value)
     // Everything else is a 16 bit port and takes two bus cycles
     poke16 <Accessor::CPU> (addr, u16(value >> 16));
     poke16 <Accessor::CPU> (addr + 2, u16(value & 0xFFFF));
+}
+
+void
+Memory::pokeHi8(u32 addr, u8 value)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              poke8 <Accessor::CPU, MemSrc::MOBO> (addr, value); return;
+        case MemSrc::ZOR3:              poke8 <Accessor::CPU, MemSrc::ZOR3> (addr, value); return;
+
+        default:
+            poke8 <Accessor::CPU, MemSrc::NONE> (addr, value);
+    }
+}
+
+void
+Memory::pokeHi32(u32 addr, u32 value)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              poke32 <Accessor::CPU, MemSrc::MOBO> (addr, value); return;
+        case MemSrc::ZOR3:              poke32 <Accessor::CPU, MemSrc::ZOR3> (addr, value); return;
+
+        default:
+
+            // Everything else is a 16 bit port and takes two bus cycles
+            pokeHi16(addr, u16(value >> 16));
+            poke16 <Accessor::CPU> (addr + 2, u16(value & 0xFFFF));
+    }
+}
+
+void
+Memory::pokeHi16(u32 addr, u16 value)
+{
+    switch (getHiMemSrc(addr)) {
+
+        case MemSrc::MOBO:              poke16 <Accessor::CPU, MemSrc::MOBO> (addr, value); return;
+        case MemSrc::ZOR3:              poke16 <Accessor::CPU, MemSrc::ZOR3> (addr, value); return;
+
+        default:
+            poke16 <Accessor::CPU, MemSrc::NONE> (addr, value);
+    }
 }
 
 
@@ -3314,6 +3899,13 @@ Memory::patch <MemSrc::FAST> (u32 addr, u8 value)
 }
 
 template <> void
+Memory::patch <MemSrc::MOBO> (u32 addr, u8 value)
+{
+    ASSERT_MOBO_ADDR(addr);
+    WRITE_MOBO_8(addr, value);
+}
+
+template <> void
 Memory::patch <MemSrc::ROM> (u32 addr, u8 value)
 {
     ASSERT_ROM_ADDR(addr);
@@ -3337,7 +3929,11 @@ Memory::patch <MemSrc::EXT> (u32 addr, u8 value)
 void
 Memory::patch(u32 addr, u8 value)
 {
-    addr &= 0xFFFFFF;
+    // Beyond the 24-bit space, only Motherboard RAM is patchable yet
+    if (unlikely(addr >> 24)) {
+        if (getHiMemSrc(addr) == MemSrc::MOBO) patch <MemSrc::MOBO> (addr, value);
+        return;
+    }
     
     switch (cpuMemSrc[addr >> 16]) {
             

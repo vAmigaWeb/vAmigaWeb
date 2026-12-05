@@ -2685,10 +2685,24 @@ VAmiga::get(Opt opt, isize id) const
 }
 
 void
-VAmiga::setAsync(ConfigScheme model)
+VAmiga::setAsync(ModelPreset model)
 {
     VAMIGA_PUBLIC
-    putAsync(Cmd::CONFIG_SCHEME, (i64)model);
+    putAsync(Cmd::CONFIG_MODEL, (i64)model);
+}
+
+void
+VAmiga::setAsync(MonitorPreset monitor)
+{
+    VAMIGA_PUBLIC
+    putAsync(Cmd::CONFIG_MONITOR, (i64)monitor);
+}
+
+void
+VAmiga::setAsync(ProfilePreset profile)
+{
+    VAMIGA_PUBLIC
+    putAsync(Cmd::CONFIG_PROFILE, (i64)profile);
 }
 
 void
@@ -2699,10 +2713,42 @@ VAmiga::setAsync(Opt opt, i64 value)
 }
 
 void
-VAmiga::set(ConfigScheme model)
+VAmiga::set(ModelPreset model)
 {
     VAMIGA_PUBLIC
-    emu->sendAndWait(Command(Cmd::CONFIG_SCHEME, (i64)model));
+    emu->sendAndWait(Command(Cmd::CONFIG_MODEL, (i64)model));
+}
+
+void
+VAmiga::set(MonitorPreset monitor)
+{
+    VAMIGA_PUBLIC
+    emu->sendAndWait(Command(Cmd::CONFIG_MONITOR, (i64)monitor));
+}
+
+void
+VAmiga::set(ProfilePreset profile)
+{
+    VAMIGA_PUBLIC
+    emu->sendAndWait(Command(Cmd::CONFIG_PROFILE, (i64)profile));
+}
+
+OptionList
+VAmiga::presetOptions(ModelPreset model)
+{
+    return Amiga::presetOptions(model);
+}
+
+OptionList
+VAmiga::presetOptions(MonitorPreset monitor)
+{
+    return Amiga::presetOptions(monitor);
+}
+
+OptionList
+VAmiga::presetOptions(ProfilePreset profile)
+{
+    return Amiga::presetOptions(profile);
 }
 
 void

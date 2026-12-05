@@ -147,7 +147,7 @@
           <span class="memview_title">memory</span>
           <button type="button" id="memview_info" title="what am I looking at?" aria-label="info">i</button>
           <label class="memview_live_label"><input type="checkbox" id="memview_live" checked> live</label>
-          <span class="memview_addr">$<input type="text" id="memview_start" value="000000" maxlength="6" spellcheck="false"></span>
+          <span class="memview_addr">$<input type="text" id="memview_start" value="000000" maxlength="8" spellcheck="false"></span>
           <span class="memview_addr"><input type="text" id="memview_width" value="320" maxlength="3" spellcheck="false"><span style="font-size: x-small;margin-left: -2px">px</span></span>
           <button type="button" id="memview_close" title="close">&times;</button>
         </div>
@@ -603,12 +603,11 @@
                   <a class="nav-link" id="sel_settings_emulator" href="#" role="tab">Emulator</a>
                 </li>
               </ul>
-              <div id="settings_tab_desc_amiga" class="settings_tab_desc">configuration of the virtual Amiga machine (kickstart, model, chipset, memory, drives)</div>
+              <div id="settings_tab_desc_amiga" class="settings_tab_desc">configuration of the virtual Amiga machine (kickstart, computer, chipset, memory, drives)</div>
               <div id="settings_tab_desc_emulator" class="settings_tab_desc" style="display: none;">audio, display, input devices and behaviour of this emulator app</div>
             </div>
 
             <div id="settings_amiga">
-            <button id="button_rom_dialog" type="button" class="btn btn-primary mr-1 mb-3">kickstart roms ...</button>
             <button id="button_eject_df0" type="button" style="text-align:start" class="btn btn-success mr-1 mb-3 px-1" data-toggle="tooltip" data-placement="top" title="eject disk in df0">
                 <svg style="width:1.2em;height:1.2em;margin-top:-2px"><use xlink:href="img/sprites.svg#eject"/></svg> df0</button>
             <button id="button_eject_df1" type="button" style="text-align:start" class="btn btn-success mr-1 mb-3 px-1" data-toggle="tooltip" data-placement="top" title="eject disk in df1">
@@ -631,15 +630,14 @@
             </div>
             <div id="hardware_settings">
             </div>
-            <div class="custom-control custom-switch mt-4">
-              <input type="checkbox" class="custom-control-input" id="ntsc_pixel_ratio_switch" />
-              <label class="custom-control-label" for="ntsc_pixel_ratio_switch">NTSC machine and pixel aspect ratio</label>
-            </div>
+
+            <br>
+            Floppy drive settings
             <div id="floppy_settings">
             </div>
 
             <div class="mt-4">
-              compatibility settings 
+              Compatibility settings 
             </div>
             <div class="mt-2">
               <div class="custom-control custom-switch mt-1">

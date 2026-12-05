@@ -29,6 +29,7 @@ const MEM_CHIP_BASE = 0x000000;
 const MEM_FAST_BASE = 0x200000;
 const MEM_SLOW_BASE = 0xC00000;
 const MEM_ROM_BASE = 0xF80000;
+const MEM_24BIT_END = 0x1000000;
 
 // dynamic detail-view geometry (defaults to 16 words per row, contiguous).
 // a bitplane "guess" click switches these so one canvas row equals one
@@ -414,7 +415,8 @@ function memview_update_bottom() {
 
 function memview_set_start(addr, keepPressed) {
     if (addr < 0) addr = 0;
-    memdump_start = addr & 0xfffffe;   // word aligned
+    if (addr > 0xfffffffe) addr = 0xfffffffe;
+    memdump_start = (addr & ~1) >>> 0;   // word aligned, full 32 bit range
     if (!keepPressed) memview_pressed = false;
     memview_update_bpl_list_selection();
 }
@@ -429,7 +431,8 @@ function memview_set_width(px) {
 function memview_sync_header_inputs(start) {
     let startEl = document.getElementById("memview_start");
     if (startEl && document.activeElement !== startEl) {
-        startEl.value = ("000000" + start.toString(16)).slice(-6);
+        let digits = start >= MEM_24BIT_END ? 8 : 6;
+        startEl.value = ("00000000" + start.toString(16)).slice(-digits);
     }
     let widthEl = document.getElementById("memview_width");
     if (widthEl && document.activeElement !== widthEl) {
@@ -877,6 +880,10 @@ function memview_access_ctx() {
     let fastSize = (typeof wasm_get_access_fast_size === "function") ? (wasm_get_access_fast_size() | 0) : 0;
     let romSize = (typeof wasm_get_rom_size === "function") ? (wasm_get_rom_size() | 0) : 0;
     let fastBase = (typeof wasm_get_fast_base === "function") ? (wasm_get_fast_base() >>> 0) : MEM_FAST_BASE;
+    let moboSize = (typeof wasm_get_access_mobo_size === "function") ? (wasm_get_access_mobo_size() | 0) : 0;
+    let z3Size = (typeof wasm_get_access_z3_size === "function") ? (wasm_get_access_z3_size() >>> 0) : 0;
+    let moboBase = (typeof wasm_get_mobo_base === "function") ? (wasm_get_mobo_base() >>> 0) : 0;
+    let z3Base = (typeof wasm_get_z3_base === "function") ? (wasm_get_z3_base() >>> 0) : 0;
     let op = wasm_get_write_owner_ptr() | 0;
     let wp = wasm_get_write_frame_ptr() | 0;
     let rp = wasm_get_read_frame_ptr() | 0;
@@ -884,9 +891,13 @@ function memview_access_ctx() {
     return {
         chipSize: chipSize, slowSize: slowSize, fastSize: fastSize, romSize: romSize,
         fastBase: fastBase,
+        moboSize: moboSize, moboBase: moboBase,
+        z3Size: z3Size, z3Base: z3Base,
         chipMask: chipSize > 0 ? chipSize - 1 : 0,
         romMask: romSize > 0 ? romSize - 1 : 0,
-        romOff: chipSize + slowSize + fastSize,   // rom slice starts here
+        moboOff: chipSize + slowSize + fastSize,
+        z3Off: chipSize + slowSize + fastSize + moboSize,
+        romOff: chipSize + slowSize + fastSize + moboSize + z3Size,   // rom slice starts here
         nowFrame: wasm_get_access_frame() | 0,
         ownerOff: op,                             // HEAPU8 byte index
         wOff: wp >>> 1,                           // HEAPU16 word index
@@ -897,12 +908,14 @@ function memview_access_ctx() {
 }
 
 // maps an absolute cpu address to its packed shadow-buffer index
-// (layout chip | slow | fast | rom, matching Memory::shadowOffset); -1 if none
+// (layout chip | slow | fast | mobo | z3 | rom, matching Memory::shadowOffset); -1 if none
 function memview_addr_to_idx(c, a) {
     if (a < 0x200000) return c.chipSize > 0 ? (a & c.chipMask) : -1;
     if (c.slowSize > 0 && a >= MEM_SLOW_BASE && a < MEM_SLOW_BASE + c.slowSize) return c.chipSize + (a - MEM_SLOW_BASE);
     if (c.fastSize > 0 && a >= c.fastBase && a < c.fastBase + c.fastSize) return c.chipSize + c.slowSize + (a - c.fastBase);
-    if (c.romSize > 0 && a >= MEM_ROM_BASE) return c.romOff + (a & c.romMask);
+    if (c.moboSize > 0 && c.moboBase && a >= c.moboBase && a < c.moboBase + c.moboSize) return c.moboOff + (a - c.moboBase);
+    if (c.z3Size > 0 && c.z3Base && a >= c.z3Base && a < c.z3Base + c.z3Size) return c.z3Off + (a - c.z3Base);
+    if (c.romSize > 0 && a >= MEM_ROM_BASE && a < MEM_24BIT_END) return c.romOff + (a & c.romMask);
     return -1;
 }
 
@@ -970,7 +983,7 @@ function memdump_do(start0, col1, col2) {
 }
 
 // reads the current ram configuration from the core and (re)builds the list of
-// memory regions the overview visualizes (chip + optional fast + slow ram)
+// memory regions the overview visualizes (chip + optional slow, fast, mobo, z3 ram)
 function memview_update_regions() {
     let kb = function(item) {
         if (typeof wasm_get_config_item !== "function") return 0;
@@ -984,12 +997,23 @@ function memview_update_regions() {
     if (chip > 0) defs.push({ name: "chip", base: MEM_CHIP_BASE, size: chip * 1024 });
     if (slow > 0) defs.push({ name: "slow", base: MEM_SLOW_BASE, size: slow * 1024 });
     if (fast > 0) defs.push({ name: "fast", base: MEM_FAST_BASE, size: fast * 1024 });
+    // motherboard ram (A3000/A4000, top of $07xxxxxx) and zorro III ram (only
+    // once autoconfig has mapped it); the core reports 0 as base otherwise
+    let moboBase = (typeof wasm_get_mobo_base === "function") ? (wasm_get_mobo_base() >>> 0) : 0;
+    if (moboBase) defs.push({ name: "mobo", base: moboBase, size: kb("MOBO_RAM") * 1024 });
+    let z3Base = (typeof wasm_get_z3_base === "function") ? (wasm_get_z3_base() >>> 0) : 0;
+    if (z3Base) defs.push({ name: "z3", base: z3Base, size: kb("Z3_RAM") * 1024 });
     // kickstart rom (mapped at $F80000; romMask makes base+romSize one clean copy)
     let rom = (typeof wasm_get_rom_size === "function") ? (wasm_get_rom_size() | 0) : 0;
     if (rom > 0) defs.push({ name: "rom", base: MEM_ROM_BASE, size: rom });
     if (defs.length === 0) defs.push({ name: "chip", base: MEM_CHIP_BASE, size: 512 * 1024 });
 
-    let signature = defs.map(function(d) { return d.name + d.size; }).join(",");
+    // cpu data port width of each area as reported by the core (Memory::dsack)
+    for (let d of defs) {
+        d.bus = (typeof wasm_get_port_width === "function") ? (wasm_get_port_width(d.base) | 0) : 16;
+    }
+
+    let signature = defs.map(function(d) { return d.name + d.size + "/" + d.bus; }).join(",");
     if (signature !== memview_regions_signature) {
         memview_regions_signature = signature;
         memview_build_overview_dom(defs);
@@ -1020,7 +1044,15 @@ function memview_build_overview_dom(defs) {
 
         let label = document.createElement("div");
         label.className = "memview_ov_label";
-        label.textContent = d.name + " \u00b7 " + memview_format_size(d.size);
+        label.style.display = "flex";
+        label.style.justifyContent = "space-between";
+        let label_name = document.createElement("span");
+        label_name.textContent = d.name + " \u00b7 " + memview_format_size(d.size);
+        let label_bus = document.createElement("span");
+        label_bus.className = "memview_ov_bus";
+        label_bus.textContent = d.bus + " Bit";
+        label.appendChild(label_name);
+        label.appendChild(label_bus);
 
         let canvas = document.createElement("canvas");
         canvas.width = MEMPREVIEW_HPIXELS;
