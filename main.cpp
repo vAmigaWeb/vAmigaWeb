@@ -869,7 +869,11 @@ class vAmigaWrapper {
 
     emu->defaults.setFallback(Opt::HDC_CONNECT, false, {0});
 
-//  wrapper->emu->defaults.setFallback(OPT_FILTER_TYPE, FILTER_NONE);
+    emu->defaults.setFallback(Opt::MON_GAMMA_IN, 430);
+    emu->set(Opt::MON_GAMMA_IN, 430); 
+
+
+    //  wrapper->emu->defaults.setFallback(OPT_FILTER_TYPE, FILTER_NONE);
 //  wrapper->emu->set(OPT_FILTER_TYPE, FILTER_NONE);
 
   // master Volumne
@@ -2516,6 +2520,34 @@ extern "C" const char* wasm_rom_info()
   return json_result.c_str();
 }
 
+extern "C" const char* wasm_rom_classify(u8 *blob, u32 len)
+{
+  constexpr u32 identifierOffset = 0x18;
+  constexpr u32 labelOffset = 0x1C;
+  constexpr u32 labelSize = 64;
+
+  const auto traits = Memory::getRomTraits(utl::Hashable::crc32(blob, len));
+  const auto released = RomDateToString(traits.released);
+  const char *title = traits.title;
+  const char *revision = traits.revision;
+
+  if (len >= labelOffset + labelSize &&
+      std::memcmp(blob + identifierOffset, "KSS!", 4) == 0 &&
+      std::memchr(blob + labelOffset, '\0', labelSize)) {
+    title = "KickSlopStart";
+    revision = reinterpret_cast<const char *>(blob + labelOffset);
+  }
+
+  json_result = "{\"title\":";
+  append_json_string(json_result, title);
+  json_result += ",\"version\":";
+  append_json_string(json_result, revision);
+  json_result += ",\"released\":";
+  append_json_string(json_result, released.c_str());
+  json_result += "}";
+  return json_result.c_str();
+}
+
 extern "C" const char* wasm_get_core_version()
 {
   json_result = wrapper->emu->version();
@@ -2940,6 +2972,8 @@ extern "C" const char* wasm_configure_multi(char* _config)
         wrapper->emu->set(Opt::AGNUS_REVISION, util::parseEnum <AgnusRevisionEnum>(value));
       else if( strcmp(option.c_str(),"DENISE_REVISION") == 0)
         wrapper->emu->set(Opt::DENISE_REVISION, util::parseEnum <DeniseRevEnum>(value));
+      else if( strcmp(option.c_str(),"CIA_REVISION") == 0)
+        wrapper->emu->set(Opt::CIA_REVISION, util::parseEnum <CIARevEnum>(value));
       else if( strcmp(option.c_str(),"CHIP_RAM") == 0  ||
                strcmp(option.c_str(),"SLOW_RAM") == 0  ||
                strcmp(option.c_str(),"FAST_RAM") == 0  ||

@@ -23,6 +23,7 @@ let patch_kickemu_rom=null;
 
 const agnus_revs=['OCS_OLD','OCS','ECS_1MB','ECS_2MB','AGA'];
 const denise_revs=['OCS','ECS','AGA'];
+const cia_revs=['MOS_8520_DIP','MOS_8520_PLCC'];
 const motherboard_names=['A500','A500P','A600','A1000','A2000A','A2000B','A1200','A3000','A4000'];
 const blitter_accuracy_labels = {
     '0': 'fast (no bus timing)',
@@ -819,43 +820,24 @@ async function fetchOpenROMS(osname='aros'){
 }
 
 
+function rom_icon_from_title(title, version){
+    let t=String(title ?? '').toLowerCase();
+    let v=String(version ?? '').toLowerCase();
+    if(t.length==0) return "img/rom_empty.png";
+    if(t.includes("kickslopstart") || v.includes("kickslopstart")) return "img/rom_kss.png";
+    if(t.includes("aros")) return "img/rom_aros.png";
+    if(t.includes("unknown")) return "img/rom_unknown.png";
+    if(t.includes("patched")) return "img/rom_patched.png";
+    if(t.includes("hyperion")) return "img/rom_hyperion.png";
+    if(t.includes("emutos")) return "img/rom_emutos.png";
+    return "img/rom_original.png";
+}
+
 function fill_rom_icons(){
     let rom_infos=JSON.parse(wasm_rom_info());
-    let icon="img/rom.png";
     let isKickSlopStart = [rom_infos.romTitle, rom_infos.romVersion]
         .some(value => typeof value === "string" && value.toLowerCase().includes("kickslopstart"));
-    if(rom_infos.hasRom == "false")
-    {
-        icon="img/rom_empty.png";
-    }
-    else if(isKickSlopStart)
-    {
-        icon="img/rom_kss.png";
-    }
-    else if(rom_infos.romTitle.toLowerCase().indexOf("aros")>=0)
-    {
-        icon="img/rom_aros.png";
-    }
-    else if(rom_infos.romTitle.toLowerCase().indexOf("unknown")>=0)
-    {
-        icon="img/rom_unknown.png";
-    }
-    else if(rom_infos.romTitle.toLowerCase().indexOf("patched")>=0)
-    {
-        icon="img/rom_patched.png";
-    }
-    else if(rom_infos.romTitle.toLowerCase().indexOf("hyperion")>=0)
-    {
-        icon="img/rom_hyperion.png";
-    }
-    else if(rom_infos.romTitle.toLowerCase().indexOf("emutos")>=0)
-    {   
-        icon="img/rom_emutos.png";
-    }    
-    else
-    {
-        icon="img/rom_original.png";
-    }
+    let icon = rom_infos.hasRom == "false" ? "img/rom_empty.png" : rom_icon_from_title(rom_infos.romTitle, rom_infos.romVersion);
 
     $("#rom_kickstart").attr({
         src: icon,
@@ -987,6 +969,8 @@ async function load_roms(install_to_core){
         console.error(e);
     }
 
+    fill_settings_rom_choice('rom');
+    fill_settings_rom_choice('rom_ext');
     return all_fine;
 }
 
@@ -2208,6 +2192,13 @@ function InitWrappers() {
 
     wasm_cut_layers = Module.cwrap('wasm_cut_layers', 'undefined', ['number']);
     wasm_rom_info = Module.cwrap('wasm_rom_info', 'string');
+    wasm_rom_classify = function (rom_data) {
+        let buf = Module._malloc(rom_data.byteLength);
+        Module.HEAPU8.set(rom_data, buf);
+        let result = Module.ccall('wasm_rom_classify', 'string', ['number','number'], [buf, rom_data.byteLength]);
+        Module._free(buf);
+        return JSON.parse(result);
+    }
 
     wasm_get_cpu_cycles = Module.cwrap('wasm_get_cpu_cycles', 'number');
     wasm_set_color_palette = Module.cwrap('wasm_set_color_palette', 'undefined', ['string']);
@@ -3626,6 +3617,7 @@ var default_mobo_model = load_setting(
     load_setting('OPT_AGNUS_REVISION', 'ECS_1MB') === 'AGA' ? 'A1200' : 'A500'
 );
 wasm_configure("MOBO_MODEL", load_setting('OPT_MOBO_MODEL', default_mobo_model));
+wasm_configure("CIA_REVISION", load_setting('OPT_CIA_REVISION', 'MOS_8520_DIP'));
 
 function bind_config_choice(key, name, values, default_value, value2text=null, text2value=null, targetElement=null, updated_func=null){
     value2text = value2text == null ? (t)=>t: value2text;
@@ -3633,7 +3625,7 @@ function bind_config_choice(key, name, values, default_value, value2text=null, t
     
     $(targetElement==null?'#hardware_settings':targetElement).append(
     `
-    <div class="dropdown mr-1 mt-3">
+    <div class="dropdown mr-1 mt-3" style="max-width:100%">
         <button id="button_${key}" class="btn btn-primary dropdown-toggle text-right" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
         ${name}
         </button>
@@ -3741,15 +3733,15 @@ bind_config_choice(
 const CUSTOM_MODEL_KEY = 'CUSTOM';
 
 var amiga_models = {
-    "A1000": { name: "A1000", chipset: "OCS <span style='font-size: x-small; display: inline-block; line-height: 1.1; vertical-align: top'>early<br>rev.</span>", agnus: "OCS_OLD", denise: "OCS", chip: "512", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A1000" },
-    "A500_UNEXPANDED": { name: "A500", chipset: "OCS", agnus: "OCS", denise: "OCS", chip: "512", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A500" },
-    "A500_VANILLA": { name: "A500", chipset: "OCS", agnus: "OCS", denise: "OCS", chip: "512", slow: "512", fast: "0", cpu: "0", clock: "0", motherboard: "A500" },
-    "A500+_STOCK": { name: "A500+", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", chip: "1024", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A500P" },
-    "A500+_BOOST": { name: "A500+", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", chip: "2048", slow: "0", fast: "2048", cpu: "0", clock: "0", motherboard: "A500P" },
-    "A1200_STOCK": { name: "A1200", chipset: "AGA", agnus: "AGA", denise: "AGA", chip: "2048", slow: "0", fast: "0", cpu: "2", clock: "2", motherboard: "A1200" },
-    "A1200_BOOST": { name: "A1200", chipset: "AGA", agnus: "AGA", denise: "AGA", chip: "2048", slow: "0", fast: "8192", cpu: "2", clock: "4", motherboard: "A1200" },
-    "A3000": { name: "A3000", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", chip: "1024", slow: "0", fast: "0", mobo: "1024", z3: "0", cpu: "5", fpu: "2", clock: "4", motherboard: "A3000" },
-    "A4000": { name: "A4000", chipset: "AGA", agnus: "AGA", denise: "AGA", chip: "2048", slow: "0", fast: "0", mobo: "2048", z3: "0", cpu: "4", fpu: "2", clock: "4", motherboard: "A4000" }
+    "A1000": { name: "A1000", chipset: "OCS <span style='font-size: x-small; display: inline-block; line-height: 1.1; vertical-align: top'>early<br>rev.</span>", agnus: "OCS_OLD", denise: "OCS", cia: "MOS_8520_DIP", chip: "512", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A1000" },
+    "A500_UNEXPANDED": { name: "A500", chipset: "OCS", agnus: "OCS", denise: "OCS", cia: "MOS_8520_DIP", chip: "512", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A500" },
+    "A500_VANILLA": { name: "A500", chipset: "OCS", agnus: "OCS", denise: "OCS", cia: "MOS_8520_DIP", chip: "512", slow: "512", fast: "0", cpu: "0", clock: "0", motherboard: "A500" },
+    "A500+_STOCK": { name: "A500+", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", cia: "MOS_8520_DIP", chip: "1024", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A500P" },
+    "A500+_BOOST": { name: "A500+", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", cia: "MOS_8520_DIP", chip: "2048", slow: "0", fast: "2048", cpu: "0", clock: "0", motherboard: "A500P" },
+    "A600": { name: "A600", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", cia: "MOS_8520_PLCC", chip: "1024", slow: "0", fast: "0", cpu: "0", clock: "0", motherboard: "A600" },
+    "A3000": { name: "A3000", chipset: "ECS", agnus: "ECS_2MB", denise: "ECS", cia: "MOS_8520_DIP", chip: "1024", slow: "0", fast: "0", mobo: "1024", z3: "0", cpu: "5", fpu: "2", clock: "4", motherboard: "A3000" },
+    "A1200": { name: "A1200", chipset: "AGA", agnus: "AGA", denise: "AGA", cia: "MOS_8520_PLCC", chip: "2048", slow: "0", fast: "0", cpu: "2", clock: "2", motherboard: "A1200" },
+    "A4000": { name: "A4000", chipset: "AGA", agnus: "AGA", denise: "AGA", cia: "MOS_8520_DIP", chip: "2048", slow: "0", fast: "0", mobo: "4096", z3: "0", cpu: "8", fpu: "2", clock: "4", motherboard: "A4000" }
 };
 
 function has_ramsey(motherboard) {
@@ -3945,6 +3937,7 @@ function apply_model(model_key) {
     let config_lines = [
         `AGNUS_REVISION=${preset.agnus}`,
         `DENISE_REVISION=${preset.denise}`,
+        `CIA_REVISION=${preset.cia ?? 'MOS_8520_DIP'}`,
         `CHIP_RAM=${preset.chip}`,
         `SLOW_RAM=${preset.slow}`,
         `FAST_RAM=${preset.fast}`,
@@ -3973,6 +3966,7 @@ function apply_model(model_key) {
 
     save_setting('OPT_AGNUS_REVISION', preset.agnus);
     save_setting('OPT_DENISE_REVISION', preset.denise);
+    save_setting('OPT_CIA_REVISION', preset.cia ?? 'MOS_8520_DIP');
     save_setting('OPT_CHIP_RAM', preset.chip);
     save_setting('OPT_SLOW_RAM', preset.slow);
     save_setting('OPT_FAST_RAM', preset.fast);
@@ -4002,10 +3996,12 @@ function apply_model(model_key) {
 function update_model_from_hardware(preset=null) {
     let agnus_v = wasm_get_config_item("AGNUS.REVISION");
     let denise_v = wasm_get_config_item("DENISE.REVISION");
+    let cia_v = wasm_get_config_item("CIA.REVISION");
     let cpu_v = wasm_get_config_item("CPU.REVISION");
 
     let agnus = agnus_revs[agnus_v] !== undefined ? agnus_revs[agnus_v] : String(agnus_v);
     let denise = denise_revs[denise_v] !== undefined ? denise_revs[denise_v] : String(denise_v);
+    let cia = cia_revs[cia_v] !== undefined ? cia_revs[cia_v] : String(cia_v);
     let cpu = String(cpu_v);
     let chip_v = String(wasm_get_config_item('CHIP_RAM'));
     let slow_v = String(wasm_get_config_item('SLOW_RAM'));
@@ -4030,6 +4026,7 @@ function update_model_from_hardware(preset=null) {
         if (key === CUSTOM_MODEL_KEY) continue;
         let m = amiga_models[key];
         if (m.agnus === agnus && m.denise === denise &&
+            (m.cia ?? 'MOS_8520_DIP') === cia &&
             m.chip === chip_v && m.slow === slow_v && m.fast === fast_v &&
             (m.mobo ?? '0') === mobo_v && (m.z3 ?? '0') === z3_v &&
             String(m.cpu) === cpu && String(m.clock) === clock_v &&
@@ -4044,7 +4041,8 @@ function update_model_from_hardware(preset=null) {
     let candidates = Object.keys(amiga_models)
         .filter(key => key !== CUSTOM_MODEL_KEY)
         .map(key => amiga_models[key])
-        .filter(m => m.agnus === agnus && m.denise === denise);
+        .filter(m => m.agnus === agnus && m.denise === denise &&
+            (m.cia ?? 'MOS_8520_DIP') === cia);
     let base = candidates.find(m => m.motherboard === motherboard_v) || candidates[0] || null;
 
     // Agnus ECS 1MB + Denise OCS was a common A500 shipping variant
@@ -4057,6 +4055,7 @@ function update_model_from_hardware(preset=null) {
         chipset: base ? base.chipset : agnus,
         agnus: agnus,
         denise: denise,
+        cia: cia,
         chip: chip_v,
         slow: slow_v,
         fast: fast_v,
@@ -4076,15 +4075,39 @@ let model_list = '';
 for (let key of Object.keys(amiga_models)) {
     model_list += model_entry_html(key);
 }
-$('#amiga_model_settings').append(`<div>computer</div>`);
+$('#amiga_model_settings').append(`<div>Personal Computer</div>`);
 $('#amiga_model_settings').append(`
-<div class="dropdown mr-1 mt-3">
+<div class="d-flex flex-wrap align-items-center">
+<div class="dropdown mr-3 mt-3" style="max-width:100%">
     <button id="button_OPT_AMIGA_MODEL" class="btn btn-primary dropdown-toggle text-right" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
     computer
     </button>
     <div id="choose_OPT_AMIGA_MODEL" class="dropdown-menu dropdown-menu-right" aria-labelledby="dropdownMenuButton">
     ${model_list}
     </div>
+</div>
+<div class="custom-control custom-switch mt-3">
+    <input type="checkbox" class="custom-control-input" id="ntsc_pixel_ratio_switch" />
+    <label class="custom-control-label" for="ntsc_pixel_ratio_switch">NTSC <span style="font-size: smaller;">(instead of PAL)</span></label>
+</div>
+</div>
+<div class="mt-4">Kickstart</div><span style="font-size: smaller;">(changing a rom restarts the machine)</span>
+<div class="d-flex flex-wrap align-items-center">
+    <div class="dropdown mr-1 mt-3" style="max-width:100%">
+        <button id="button_settings_rom" class="btn btn-primary dropdown-toggle text-right" style="max-width:100%;display:inline-flex;align-items:center" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        kickstart
+        </button>
+        <div id="choose_settings_rom" class="dropdown-menu dropdown-menu-right" aria-labelledby="dropdownMenuButton">
+        </div>
+    </div>
+    <div id="div_settings_rom_ext" class="dropdown mr-1 mt-3" style="max-width:100%">
+        <button id="button_settings_rom_ext" class="btn btn-primary dropdown-toggle text-right" style="max-width:100%;display:inline-flex;align-items:center" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        extension
+        </button>
+        <div id="choose_settings_rom_ext" class="dropdown-menu dropdown-menu-right" aria-labelledby="dropdownMenuButton">
+        </div>
+    </div>
+    <button id="button_rom_dialog" type="button" class="btn btn-outline-primary mr-1 mt-3">+ manage kickstarts...</button>
 </div>
 `);
 
@@ -4103,7 +4126,7 @@ window.update_mobo_ram_visibility = update_mobo_ram_visibility;
 window.update_hardware_button = update_hardware_button;
 window.get_hardware_display = get_hardware_display;
 
-$('#hardware_settings').append(`<div class="mt-4">chip set</div><span style="font-size: smaller;">(shuts machine down on agnus model or memory change)</span>`);
+$('#hardware_settings').append(`<div class="mt-4">Chip Set</div><span style="font-size: smaller;">(shuts machine down on agnus model or memory change)</span>`);
 
 
 agnus_map = [
@@ -4145,7 +4168,7 @@ $('#hardware_settings').append("<div id='div_mobo_ram'></div>");
 bind_config_choice("OPT_MOBO_RAM", "motherboard ram",['0', '1024', '2048', '4096', '8192', '16384'],'0', (v)=>format_ram(v), t=>parse_ram(t), '#div_mobo_ram', ()=>update_model_from_hardware());
 bind_config_choice("OPT_Z3_RAM", "Z3 ram",['0', '16384', '32768', '65536', '131072', '262144'],'0', (v)=>format_ram(v), t=>parse_ram(t), '#div_mobo_ram', ()=>update_model_from_hardware());
 $('#div_mobo_ram').append(`<div style="font-size: smaller" class="ml-3 vbk_choice_text">
-motherboard ram and Z3 ram are only available on the A3000 and A4000 and are only addressable by a CPU with a 32 bit address bus (68020, 68030, 68LC040, 68040).
+motherboard ram and Z3 ram are only available on the A3000 and A4000.
 </div>`);
 update_mobo_ram_visibility();
 
@@ -5700,6 +5723,75 @@ $('.layer').change( function(event) {
 
      setTimeout(function() { $('#modal_roms').modal('show');}, 500);
    }, false);
+
+   let settings_rom_label = function(rom_type, selected_rom){
+        let esc = v => $('<div>').text(v ?? '').html();
+        let info = {};
+        try { info = JSON.parse(wasm_rom_info()); } catch(e) { console.error(e); }
+        let prefix = rom_type == 'rom' ? 'rom' : 'ext';
+        if(info[rom_type == 'rom' ? 'hasRom' : 'hasExt'] != "true")
+            return null;
+        let title = info[`${prefix}Title`];
+        if(!title || title.toLowerCase().indexOf("unknown")>=0)
+            title = rom_restored_from_snapshot ? 'unknown rom' : selected_rom;
+        let details = rom_restored_from_snapshot ?
+            [info[`${prefix}Version`], `restored from ${rom_restored_cause}`] :
+            [info[`${prefix}Version`], info[`${prefix}Released`]];
+        details = details.filter(d => d && d.length > 0).map(esc).join('<br>');
+        return `<span style="white-space:normal;min-width:0;text-align:left">${esc(title)}</span><span style="font-size: x-small;display: inline-block;line-height: 1.2;text-align: left;white-space:nowrap;flex-shrink:0;margin-left:0.4em">${details}</span>`;
+   }
+   fill_settings_rom_choice=async function(rom_type='rom'){
+        let stored_roms=await list_rom_type_entries(rom_type);
+        let selected_rom=local_storage_get(rom_type);
+        let found=!rom_restored_from_snapshot && stored_roms.some(r=>r.id==selected_rom);
+        let menu=$(`#choose_settings_${rom_type}`).empty();
+        menu.append($('<a class="dropdown-item d-flex align-items-center" href="#"></a>').attr('data-choice','empty')
+            .append($('<span></span>').text('empty'))
+            .toggleClass('active', !rom_restored_from_snapshot && !found));
+        for(let rom of stored_roms)
+        {
+            let traits = {};
+            try { traits = wasm_rom_classify(rom.data); } catch(e) { console.error(e); }
+            let known = traits.title && traits.title.toLowerCase().indexOf("unknown")<0;
+            let details = known ? [traits.version, rom.id] : ['unknown rom'];
+            menu.append($('<a class="dropdown-item d-flex align-items-center" href="#"></a>').attr('data-choice',rom.id)
+                .append($('<span></span>').text(known ? traits.title : rom.id))
+                .append($('<span style="font-size: x-small;display: inline-block;line-height: 1.2;margin-left: 0.5em;"></span>')
+                    .html(details.filter(d => d && d.length > 0).map(d => $('<div>').text(d).html()).join('<br>')))
+                .toggleClass('active', found && rom.id==selected_rom));
+        }
+        let label = (found || rom_restored_from_snapshot) ? settings_rom_label(rom_type, selected_rom) : null;
+        let button = $(`#button_settings_${rom_type}`);
+        if(label == null)
+        {
+            button.text(rom_type == 'rom' ? 'no kickstart' : 'no extension');
+        }
+        else
+        {
+            button.html(label);
+        }
+        if(rom_type == 'rom_ext')
+        {
+            button.toggleClass('btn-primary', label != null).toggleClass('btn-secondary', label == null);
+            $('#div_settings_rom_ext').toggle(label != null || stored_roms.length > 0);
+        }
+   }
+
+   for(let rom_type of ['rom', 'rom_ext'])
+   {
+        $(`#choose_settings_${rom_type}`).on('click', 'a', function (e) {
+            e.preventDefault();
+            save_setting(rom_type, $(this).attr('data-choice'));
+            rom_restored_from_snapshot=false;
+            load_roms(true);
+            $("#modal_settings").focus();
+        });
+   }
+
+   $('#modal_settings').on('show.bs.modal', function () {
+     fill_settings_rom_choice('rom');
+     fill_settings_rom_choice('rom_ext');
+   });
 
 
 
