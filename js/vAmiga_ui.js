@@ -4148,7 +4148,18 @@ $('#choose_OPT_AMIGA_MODEL').on('click', 'a', function () {
 show_current_model(current_model);
 
 function update_mobo_ram_visibility() {
-    $('#div_mobo_ram').toggle(has_ramsey(motherboard_names[wasm_get_config_item('MOBO.MODEL')]));
+    let requiresMotherboardRam = has_ramsey(motherboard_names[wasm_get_config_item('MOBO.MODEL')]);
+    $('#div_mobo_ram').toggle(requiresMotherboardRam);
+    $('#choose_OPT_MOBO_RAM a[data-choice="0"]').toggle(!requiresMotherboardRam);
+
+    if (!requiresMotherboardRam || Number(wasm_get_config_item('MOBO_RAM')) >= 1024) return;
+    
+    // if the current motherboard RAM is less than 1024KB, set it to 1024KB and update the UI.
+    // otherwise kickstart will not detect hardisks if z3 ram is configured without any mobo ram
+    wasm_configure('MOBO_RAM', '1024');
+    save_setting('OPT_MOBO_RAM', '1024');
+    delete settings_value_causes.OPT_MOBO_RAM;
+    update_hardware_button('OPT_MOBO_RAM', 1024);
 }
 window.update_mobo_ram_visibility = update_mobo_ram_visibility;
 window.update_hardware_button = update_hardware_button;
