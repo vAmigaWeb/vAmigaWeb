@@ -3874,6 +3874,30 @@ function update_hardware_button(key, value, cause=settings_value_causes[key] || 
     $(`#choose_${key} a[data-choice="${active_val}"]`).addClass('active');
 }
 
+function update_fpu_setting_ui() {
+    let button = $('#button_OPT_CPU_COPROCESSOR');
+    if (!button.length) return;
+
+    let cpuRevision = Number(wasm_get_config_item('CPU.REVISION'));
+    let internalFpu = cpuRevision === cpu_revision_values['68040'];
+    let noFpu = cpuRevision === cpu_revision_values['68EC040'] ||
+        cpuRevision === cpu_revision_values['68LC040'];
+    button.prop('disabled', internalFpu || noFpu);
+
+    if (internalFpu) {
+        button.text('FPU=68040 internal');
+        return;
+    }
+
+    if (noFpu) {
+        button.text('FPU=not present in 68EC/LC040');
+        return;
+    }
+
+    let fpu = wasm_get_config_item('CPU.COPROCESSOR');
+    button.html(`FPU=${get_hardware_display('OPT_CPU_COPROCESSOR', fpu)}`);
+}
+
 function sync_settings_from_core() {
     update_hardware_button('OPT_AGNUS_REVISION',
         agnus_revs[wasm_get_config_item('AGNUS.REVISION')]);
@@ -3888,6 +3912,7 @@ function sync_settings_from_core() {
     update_hardware_button('OPT_CPU_OVERCLOCKING', wasm_get_config_item('CPU.OVERCLOCKING'));
     update_hardware_button('OPT_CPU_COPROCESSOR', wasm_get_config_item('CPU.COPROCESSOR'));
     update_mobo_ram_visibility();
+    update_fpu_setting_ui();
 
     $('#button_game_controller_type_choice').text(`button count=${joystick_button_count}`);
     document.querySelectorAll('.gc_choice_text').forEach(element => {
@@ -3988,12 +4013,15 @@ function apply_model(model_key) {
     update_hardware_button('OPT_CPU_OVERCLOCKING', preset.clock);
     update_hardware_button('OPT_CPU_COPROCESSOR', fpu);
     update_mobo_ram_visibility();
+    update_fpu_setting_ui();
 
     if (model_key !== CUSTOM_MODEL_KEY) remove_custom_model();
     show_current_model(model_key);
 }
 
 function update_model_from_hardware(preset=null) {
+    update_fpu_setting_ui();
+
     let agnus_v = wasm_get_config_item("AGNUS.REVISION");
     let denise_v = wasm_get_config_item("DENISE.REVISION");
     let cia_v = wasm_get_config_item("CIA.REVISION");
@@ -4120,7 +4148,18 @@ $('#choose_OPT_AMIGA_MODEL').on('click', 'a', function () {
 show_current_model(current_model);
 
 function update_mobo_ram_visibility() {
-    $('#div_mobo_ram').toggle(has_ramsey(motherboard_names[wasm_get_config_item('MOBO.MODEL')]));
+    let requiresMotherboardRam = has_ramsey(motherboard_names[wasm_get_config_item('MOBO.MODEL')]);
+    $('#div_mobo_ram').toggle(requiresMotherboardRam);
+    $('#choose_OPT_MOBO_RAM a[data-choice="0"]').toggle(!requiresMotherboardRam);
+
+    if (!requiresMotherboardRam || Number(wasm_get_config_item('MOBO_RAM')) >= 1024) return;
+    
+    // if the current motherboard RAM is less than 1024KB, set it to 1024KB and update the UI.
+    // otherwise kickstart will not detect hardisks if z3 ram is configured without any mobo ram
+    wasm_configure('MOBO_RAM', '1024');
+    save_setting('OPT_MOBO_RAM', '1024');
+    delete settings_value_causes.OPT_MOBO_RAM;
+    update_hardware_button('OPT_MOBO_RAM', 1024);
 }
 window.update_mobo_ram_visibility = update_mobo_ram_visibility;
 window.update_hardware_button = update_hardware_button;
@@ -4166,9 +4205,12 @@ bind_config_choice("OPT_SLOW_RAM", "slow ram",['0', '256', '512'],'0', (v)=>form
 bind_config_choice("OPT_FAST_RAM", "fast ram",['0', '256', '512','1024', '2048', '8192'],'2048', (v)=>format_ram(v), t=>parse_ram(t), null, ()=>update_model_from_hardware());
 $('#hardware_settings').append("<div id='div_mobo_ram'></div>");
 bind_config_choice("OPT_MOBO_RAM", "motherboard ram",['0', '1024', '2048', '4096', '8192', '16384'],'0', (v)=>format_ram(v), t=>parse_ram(t), '#div_mobo_ram', ()=>update_model_from_hardware());
+$('#div_mobo_ram').append(`<div style="font-size: smaller" class="ml-3 vbk_choice_text">
+Motherboard RAM requires machine-specific Kickstart support, as found in the A3000 and A4000 Kickstarts.
+</div>`);
 bind_config_choice("OPT_Z3_RAM", "Z3 ram",['0', '16384', '32768', '65536', '131072', '262144'],'0', (v)=>format_ram(v), t=>parse_ram(t), '#div_mobo_ram', ()=>update_model_from_hardware());
 $('#div_mobo_ram').append(`<div style="font-size: smaller" class="ml-3 vbk_choice_text">
-motherboard ram and Z3 ram are only available on the A3000 and A4000.
+Motherboard RAM and Zorro III RAM are only available on the A3000 and A4000.
 </div>`);
 update_mobo_ram_visibility();
 
@@ -4192,6 +4234,7 @@ bind_config_choice("OPT_CPU_COPROCESSOR", "FPU", [0, 1, 2], 0,
     v => fpu_labels[v] ?? v,
     t => fpu_values[t] ?? Number(t),
     null, () => update_model_from_hardware());
+update_fpu_setting_ui();
 
 
 
