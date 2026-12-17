@@ -5253,7 +5253,7 @@ $('.layer').change( function(event) {
         }
         if(typeof sw_version != 'undefined')
         {
-            set_settings_cache_value('active_version', sw_version.cache_name);        
+            await set_settings_cache_value('active_version', sw_version.cache_name);        
         }
         window.location.reload();
     }
@@ -5331,8 +5331,22 @@ $('.layer').change( function(event) {
             <br>
             <div style="display:flex">
             <select id="version_selector" class="ml-2">`;
+            let deleted_active=false;
             for(c_name of cache_names)
             {
+                //remove empty caches (e.g. evicted by the browser), except the latest which may still be filling
+                if(c_name.includes('@') && c_name != evt.data.cache_name)
+                {
+                    let entries = await (await caches.open(c_name)).keys();
+                    if(entries.length == 0)
+                    {
+                        console.log('deleting empty cache: '+c_name);
+                        await caches.delete(c_name);
+                        if(c_name == current_version)
+                            deleted_active=true;
+                        continue;
+                    }
+                }
                 let name_parts=c_name.split('@');
                 let core_name= name_parts[0];
                 let ui_name= name_parts[1];
@@ -5354,6 +5368,12 @@ $('.layer').change( function(event) {
                         version_selector+=`<option ${selected} value="${c_name}">core ${core_name}, ui ${ui_name}</option>`;
                     }
                 }
+            }
+            if(deleted_active)
+            {
+                await set_settings_cache_value("active_version", evt.data.cache_name);
+                window.location.reload();
+                return;
             }
             version_selector+=
             `</select>
@@ -5423,7 +5443,7 @@ $('.layer').change( function(event) {
                 document.getElementById('activate_version').disabled=
                     (select.options[select.selectedIndex].value == current_version);
             }
-            document.getElementById('remove_version').onclick = function() {
+            document.getElementById('remove_version').onclick = async function() {
                 let select = document.getElementById('version_selector');
                 let cache_name = select.value;
                 if(cache_name == sw_version.cache_name)
@@ -5431,18 +5451,18 @@ $('.layer').change( function(event) {
                     $("#new_version_installed_or_not").text("new version available");
                     $("#activate_or_install").text("install").attr("class","btn btn-success btn-sm px-1 mx-1").show();
                 }
-                caches.delete(cache_name);
                 select.options[select.selectedIndex].remove();
+                await caches.delete(cache_name);
                 if(current_version == cache_name)
                 {//when removing the current active version, activate another installed version
                     if(select.options.length>0)
                     {
                         select.selectedIndex=select.options.length-1;
-                        set_settings_cache_value("active_version",select.options[select.selectedIndex].value); 
+                        await set_settings_cache_value("active_version",select.options[select.selectedIndex].value); 
                     }
                     else
                     {
-                        set_settings_cache_value("active_version",sw_version.cache_name); 
+                        await set_settings_cache_value("active_version",sw_version.cache_name); 
                     }   
                 }
                 if(select.options.length==0)
@@ -5457,9 +5477,9 @@ $('.layer').change( function(event) {
                 }
                 show_browser_storage_info();
             }
-            document.getElementById('activate_version').onclick = function() {
+            document.getElementById('activate_version').onclick = async function() {
                 let cache_name = document.getElementById('version_selector').value; 
-                set_settings_cache_value("active_version",cache_name);
+                await set_settings_cache_value("active_version",cache_name);
                 let core_v = cache_name.split('@')[0];
                 if (core_v < "4.3.6" && 
                     (load_setting("OPT_AGNUS_REVISION")==="AGA"
@@ -5480,7 +5500,7 @@ $('.layer').change( function(event) {
                         let new_version_already_installed=await has_installed_version(sw_version.cache_name); 
                         if(new_version_already_installed)
                         {
-                            set_settings_cache_value("active_version",sw_version.cache_name);
+                            await set_settings_cache_value("active_version",sw_version.cache_name);
                             window.location.reload();
                         }
                         else

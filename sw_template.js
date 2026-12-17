@@ -139,7 +139,7 @@ self.addEventListener('fetch', function(event){
       else
       {
         //try to get it from the cache
-        active_cache_name = await get_active_cache_name();
+        let active_cache_name = await get_active_cache_name();
         var cache = await caches.open(active_cache_name);
         var cachedResponsePromise = await cache.match(event.request);
         if(cachedResponsePromise)
@@ -147,6 +147,8 @@ self.addEventListener('fetch', function(event){
           console.log('sw: get from '+active_cache_name+' cached resource: '+event.request.url);
           
           const newHeaders = new Headers(cachedResponsePromise.headers);
+          //prevent the browser memory cache from bypassing the sw (would mix versions)
+          newHeaders.set("Cache-Control", "no-cache");
           if(needs_shared_array_buffer)
           {
             newHeaders.set("Cross-Origin-Embedder-Policy", "require-corp");
@@ -179,7 +181,12 @@ self.addEventListener('fetch', function(event){
           async function () 
           {
             try {
-              if(networkResponse.status == 200)
+              if(active_cache_name != cache_name)
+              {
+                //never mix latest files into an older installed version
+                console.log(`sw: ${active_cache_name} is not the latest version, not caching resource: ${event.request.url}`);
+              }
+              else if(networkResponse.status == 200)
               {
                 console.log(`sw: status=200 into ${active_cache_name} putting fetched resource: ${event.request.url}`);
                 await cache.put(event.request, networkResponse.clone());
@@ -195,6 +202,7 @@ self.addEventListener('fetch', function(event){
 
 
         const newHeaders = new Headers(networkResponse.headers);
+        newHeaders.set("Cache-Control", "no-cache");
         if(needs_shared_array_buffer)
         {
           newHeaders.set("Cross-Origin-Embedder-Policy", "require-corp");
